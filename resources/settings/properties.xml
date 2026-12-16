@@ -1,0 +1,4 @@
+<properties>
+    <property id="themeColor" type="number">0</property>
+    <property id="showSteps" type="boolean">true</property>
+</properties>

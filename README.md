@@ -1,0 +1,78 @@
+# Summit
+
+A Garmin watch face: a pixel-art climber on the Matterhorn, whose height on the
+mountain tracks how far you are through the daylight day. At sunrise he is at
+the foot of the approach; at sunset he is on the summit next to the flag. Sky,
+rock and snow recolour through dawn, day, dusk and night.
+
+![the day](docs/preview.png)
+
+![awake](docs/awake.gif)
+
+## Design constraints this is built around
+
+Garmin watch faces are not free-running animations. The device calls
+`onUpdate()` **once a minute** in low power mode, and **once a second** for the
+~10 seconds after a wrist raise. On AMOLED always-on there is no animation at
+all, at most ~10% of pixels may be lit, and no pixel may stay lit longer than
+three minutes.
+
+So the design puts its motion where it is actually seen:
+
+* **Once a minute** the climber moves and the palette shifts.
+* **While you are looking** the stars twinkle and the flag waves — three frames
+  cycling, stopping on the flat frame when the watch goes back to sleep.
+* **Always-on** is a separate, dim rendering path, nudged by one cell a minute
+  to satisfy the burn-in rule.
+
+## How the art works
+
+There are no scene bitmaps. Everything is drawn on a grid of "big pixels" whose
+size is derived from the screen width (`Scene.BASE_CELLS = 128`, so about 3px
+per cell on a 390px screen). That means crisp pixel art on every resolution
+from 208x208 to 454x454 with **no per-device resource folders and almost no
+resource memory**, which is what kills most watch faces on older devices.
+
+Everything in `art/` is plain text and is the single source of truth:
+
+| file | what it is |
+| --- | --- |
+| `climber_walk.txt`, `climber_climb.txt` | the two poses, one character per big pixel |
+| `flag_0/1/2.txt` | the three frames of the flag wave |
+| `sun.txt`, `moon.txt` | what crosses the sky |
+| `font_big.txt`, `font_small.txt` | the two hand-drawn pixel fonts |
+| `ridge_main.txt`, `ridge_far.txt` | mountain outlines, as control points |
+| `face_mask.txt` | three-tone shading of the Matterhorn's face |
+| `PALETTE.txt` | which character means which colour |
+
+The climber carries a coiled rope on the pack and an ice axe. Past 45% of the
+day the ground steepens: he switches to the climbing pose, the axe comes up,
+and the rope comes out and hangs from his harness back down the route.
+
+## Working on it
+
+```sh
+python3 tools/gen_art.py        # art/*.txt -> source/Art.mc + launcher icon
+python3 tools/preview.py        # render preview/ at 390px (vivoactive 5)
+python3 tools/preview.py --size 240    # check a small MIP screen
+```
+
+`tools/preview.py` renders the whole watch face on macOS, stills and animated
+GIFs of the awake state. Iterating there takes seconds; the Connect IQ
+simulator takes minutes. It mirrors the layout constants in `source/Scene.mc`
+and the two must be kept in sync by hand.
+
+## Building for the watch
+
+1. Connect IQ SDK via the SDK Manager, plus the Monkey C extension for VS Code.
+2. `Monkey C: Generate a Developer Key` — **back the `.der` up**. Lose it and
+   you can never update the published app.
+3. `Monkey C: Edit Products` to choose target devices. Every device declared is
+   a device the app must not crash on, so add them in batches.
+4. Run in the simulator, then `Monkey C: Export Project` for the `.iq` bundle.
+
+## Status
+
+Art, layout, render pipeline and the Monkey C side are all in place and in
+sync. Not yet run on hardware or in the Connect IQ simulator, so expect font
+metrics and timings to need a pass.

@@ -1,0 +1,5 @@
+# Art character -> palette index. Mirrored in tools/artlib.py and Palette.mc.
+#  .  transparent   O  0 outline      S  1 skin        J  2 jacket (theme)
+#  j  3 jacket shade P  4 trousers     K  5 boots       B  6 pack
+#  b  7 pack lit     H  8 hat          W  9 snow        R 10 Swiss red
+#  M 11 steel        C 12 rope         c 13 rope lit

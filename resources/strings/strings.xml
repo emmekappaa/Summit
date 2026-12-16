@@ -1,0 +1,13 @@
+<strings>
+    <string id="AppName">Summit</string>
+    <string id="ThemeColor">Theme colour</string>
+    <string id="ShowSteps">Show steps</string>
+    <string id="ColPeach">Peach</string>
+    <string id="ColCream">Cream</string>
+    <string id="ColSage">Sage</string>
+    <string id="ColSky">Sky</string>
+    <string id="ColRose">Rose</string>
+    <string id="ColLilac">Lilac</string>
+    <string id="ColSand">Sand</string>
+    <string id="ColWhite">White</string>
+</strings>

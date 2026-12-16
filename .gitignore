@@ -1,0 +1,8 @@
+bin/
+*.iq
+*.prg
+*.prg.debug.xml
+.DS_Store
+__pycache__/
+*.pyc
+preview/

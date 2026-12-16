@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
+    <iq:application
+        id="2d8a88d220a44b9192e91b3b4be5e0d9"
+        type="watchface"
+        name="@Strings.AppName"
+        entry="SummitApp"
+        launcherIcon="@Drawables.LauncherIcon"
+        minApiLevel="3.1.0">
+
+        <!-- Start with the dev device only. Add the rest with the VS Code
+             command "Monkey C: Edit Products", which writes the exact
+             product ids the SDK knows about. -->
+        <iq:products>
+            <iq:product id="vivoactive5"/>
+        </iq:products>
+
+        <iq:permissions>
+            <iq:uses-permission id="Positions"/>
+        </iq:permissions>
+
+        <iq:languages>
+            <iq:language>eng</iq:language>
+            <iq:language>ita</iq:language>
+        </iq:languages>
+    </iq:application>
+</iq:manifest>

@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Render the watch face on macOS, to iterate on the art without the Connect IQ
+simulator. Mirrors the layout constants in source/Scene.mc; keep them in sync.
+
+    python3 tools/preview.py [--size 240]
+"""
+import argparse
+import math
+import pathlib
+
+from PIL import Image, ImageDraw
+
+import artlib
+from artlib import ROOT
+
+BASE_CELLS = 128          # art pixels across the screen
+BAND_TOP = 0.44           # the scene owns everything below this
+# SUMMIT_X is read from the traced profile, not guessed.
+START_X = 0.28            # where the climber starts at sunrise
+CLIMB_FROM = 0.45         # past this the slope is steep: axe out, arm up
+GROUND = 0.885            # valley floor: the dark strip the data sits on
+
+# Muted alpine palettes, one per phase: sky, far range, rock lit, rock shade, snow
+PHASES = {
+    "dawn":  dict(sky=0x1A1020, far=0x3A3348, lit=0x7A5560, shade=0x55415A, snow=0xF0D8D0),
+    "day":   dict(sky=0x0B1A24, far=0x2E4A52, lit=0x56807C, shade=0x3E5F63, snow=0xDCE8E4),
+    "dusk":  dict(sky=0x150C18, far=0x32283E, lit=0x6E4650, shade=0x4A3348, snow=0xE8C8BC),
+    "night": dict(sky=0x05080E, far=0x1A222E, lit=0x303E4E, shade=0x232E3C, snow=0x9FB0C4),
+}
+THEME = 0xE89A5C          # peach, the default of eight
+TEXT_DIM = 0x9AA6AE
+STARS = [8,6, 17,12, 26,4, 34,16, 43,9, 58,5, 66,14, 74,7, 88,11, 94,20, 12,22, 50,18]
+
+
+def rgb(c):
+    return ((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255)
+
+
+def darken(c, f=0.55):
+    return ((int(((c >> 16) & 0xFF) * f) << 16)
+            | (int(((c >> 8) & 0xFF) * f) << 8)
+            | int((c & 0xFF) * f))
+
+
+class Grid:
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+        self.cell = max(2, round(w / BASE_CELLS))
+        self.cols = -(-w // self.cell)
+        self.rows = -(-h // self.cell)
+        self.ox = (w - self.cols * self.cell) // 2
+        self.oy = (h - self.rows * self.cell) // 2
+        self.band_top = int(BAND_TOP * self.rows)
+        self.band_rows = self.rows - self.band_top
+
+    def px(self, c):
+        return self.ox + c * self.cell
+
+    def py(self, r):
+        return self.oy + r * self.cell
+
+    def ridge(self, pts, col):
+        fy = artlib.profile_at(pts, col / self.cols)
+        return self.band_top + int(fy * self.band_rows)
+
+
+def cellrect(d, g, colour, c, r, w, h):
+    if w <= 0 or h <= 0:
+        return
+    d.rectangle([g.px(c), g.py(r), g.px(c + w) - 1, g.py(r + h) - 1], fill=rgb(colour))
+
+
+def draw_sprite(d, g, rl, col, row, palette):
+    for x, y, w, ci in rl:
+        cellrect(d, g, palette[ci], col + x, row + y, w, 1)
+
+
+def text_width(glyphs, text, tracking=1):
+    return sum(glyphs[ch][0] + tracking for ch in text) - tracking
+
+
+def draw_text(d, g, glyphs, text, col, row, colour, shadow=None, tracking=1):
+    x = col
+    for ch in text:
+        w, rl = glyphs[ch]
+        if shadow is not None:
+            for gx, gy, gw in rl:
+                cellrect(d, g, shadow, x + gx + 1, row + gy + 1, gw, 1)
+        for gx, gy, gw in rl:
+            cellrect(d, g, colour, x + gx, row + gy, gw, 1)
+        x += w + tracking
+    return x
+
+
+def centred_text(d, g, glyphs, text, row, colour, shadow=None, tracking=1):
+    w = text_width(glyphs, text, tracking)
+    return draw_text(d, g, glyphs, text, (g.cols - w) // 2, row, colour, shadow, tracking)
+
+
+def draw_rope(d, g, profile, wx, wy, palette, run=16, sag=4.0):
+    """A sagging line from the climber's harness back down the route."""
+    ax = max(0, wx - run)
+    ay = g.ridge(profile, ax) - 1
+    steps = run * 3
+    prev = None
+    for i in range(steps + 1):
+        t = i / steps
+        x = wx + (ax - wx) * t
+        y = wy + (ay - wy) * t + sag * math.sin(math.pi * t)
+        cell = (int(round(x)), int(round(y)))
+        if cell == prev:
+            continue
+        prev = cell
+        cellrect(d, g, palette[12], cell[0], cell[1], 1, 1)
+
+
+def palette_of(theme):
+    pal = list(artlib.PALETTE)
+    pal[2] = theme
+    pal[3] = darken(theme)
+    return pal
+
+
+def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
+           theme=THEME, frame=0):
+    g = Grid(size, size)
+    pal = PHASES[phase]
+    img = Image.new("RGBA", (size, size), rgb(pal["sky"]))
+    d = ImageDraw.Draw(img)
+
+    if phase == "night":
+        for i in range(0, len(STARS), 2):
+            # Out one frame in three, each on its own offset.
+            if (frame + i // 2) % 3 == 0:
+                continue
+            cellrect(d, g, 0xC8D4E4, STARS[i] * g.cols // 100, STARS[i + 1] * g.rows // 100, 1, 1)
+
+    # Drawn before the mountain, so it rises out of the skyline and sets
+    # behind it, and never crosses the digits.
+    body = artlib.load("moon.txt" if phase == "night" else "sun.txt")
+    bw, bh = artlib.size(body)
+    ay = 0.445 - 0.050 * (1.0 - (2.0 * progress - 1.0) ** 2)
+    draw_sprite(d, g, artlib.runs(body),
+                int((0.14 + 0.72 * progress) * g.cols) - bw // 2,
+                int(ay * g.rows) - bh // 2, palette_of(theme))
+
+    far = artlib.load_profile("ridge_far.txt")
+    main = artlib.load_profile("ridge_main.txt")
+
+    for c in range(g.cols):
+        r = g.ridge(far, c)
+        cellrect(d, g, pal["far"], c, r, 1, g.rows - r)
+
+    summit_x = min(main, key=lambda pt: pt[1])[0]
+    summit_col = int(summit_x * g.cols)
+    summit_row = g.ridge(main, summit_col)
+    for c in range(g.cols):
+        r = g.ridge(main, c)
+        cellrect(d, g, pal["shade"], c, r, 1, g.rows - r)
+        # One lit cell along the ridge line: the sun catching the edge.
+        cellrect(d, g, pal["snow"], c, r, 1, 1)
+
+    # Sunlit rock first, then snow and ice over it.
+    for char, colour in (("L", pal["lit"]), ("W", pal["snow"])):
+        mask, mw, mh = artlib.load_mask("face_mask.txt", char)
+        for mx, my, mrun in mask:
+            c0 = mx * g.cols // mw
+            c1 = (mx + mrun) * g.cols // mw
+            r0 = g.band_top + my * g.band_rows // mh
+            r1 = g.band_top + (my + 1) * g.band_rows // mh
+            cellrect(d, g, colour, c0, r0, max(1, c1 - c0), max(1, r1 - r0))
+
+    floor_row = int(GROUND * g.rows)
+    cellrect(d, g, 0x0E1216, 0, floor_row, g.cols, g.rows - floor_row)
+    cellrect(d, g, darken(pal["shade"], 0.7), 0, floor_row, g.cols, 1)
+
+    palette = palette_of(theme)
+
+    # A summit cross, not a flag: the Matterhorn has one, and it keeps the
+    # theme colour exclusive to the climber and the digits.
+    # Anchored on the pole column so it meets the rock.
+    flag = artlib.load("flag_%d.txt" % (frame % 3))
+    fw, fh = artlib.size(flag)
+    draw_sprite(d, g, artlib.runs(flag), summit_col - 1,
+                g.ridge(main, summit_col) - fh + 1, palette)
+
+    climber = artlib.load("climber_climb.txt" if progress >= CLIMB_FROM
+                          else "climber_walk.txt")
+    cw, ch = artlib.size(climber)
+    fx = START_X + (summit_x - START_X - 0.05) * progress
+    col = int(fx * g.cols)
+    draw_sprite(d, g, artlib.runs(climber), col - cw // 2, g.ridge(main, col) - ch + 1, palette)
+
+    # Roped up only on the steep ground; on the approach it stays coiled.
+    if progress >= CLIMB_FROM:
+        draw_rope(d, g, main, col + 1, g.ridge(main, col) - 9, palette)
+
+    big = artlib.load_font("font_big.txt")
+    small = artlib.load_font("font_small.txt")
+    shadow = darken(theme, 0.35)
+
+    centred_text(d, g, small, date, int(g.rows * 0.11), TEXT_DIM)
+    centred_text(d, g, big, clock, int(g.rows * 0.17), theme, shadow)
+
+    row = int(g.rows * 0.29)
+    draw_text(d, g, small, "18*C", int(g.cols * 0.20), row, TEXT_DIM)
+    w = text_width(small, "7842")
+    draw_text(d, g, small, "7842", int(g.cols * 0.80) - w, row, TEXT_DIM)
+    centred_text(d, g, small, "85%", int(g.rows * 0.915), TEXT_DIM)
+
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse([0, 0, size - 1, size - 1], fill=255)
+    out = Image.new("RGBA", (size, size), (18, 18, 18, 255))
+    out.paste(img, (0, 0), mask)
+    return out
+
+
+SHOTS = [
+    ("0730-dawn",  "dawn",  0.04, "07:30", "TUE 16 DEC"),
+    ("1030-day",   "day",   0.28, "10:30", "TUE 16 DEC"),
+    ("1430-day",   "day",   0.55, "14:30", "TUE 16 DEC"),
+    ("1904-dusk",  "dusk",  0.92, "19:04", "TUE 16 DEC"),
+    ("2210-night", "night", 1.00, "22:10", "TUE 16 DEC"),
+]
+
+
+def animate(size, phase, progress, clock, date, frames=9):
+    """A GIF of what the face does in the seconds after a wrist raise."""
+    return [render(size, phase, progress, clock, date, frame=f) for f in range(frames)]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--size", type=int, default=390)
+    ap.add_argument("--out", default=None)
+    args = ap.parse_args()
+
+    outdir = ROOT / "preview" if args.out is None else pathlib.Path(args.out)
+    outdir.mkdir(parents=True, exist_ok=True)
+
+    frames = []
+    for name, phase, p, clock, date in SHOTS:
+        img = render(args.size, phase, p, clock, date)
+        img.save(outdir / ("%s-%d.png" % (name, args.size)))
+        frames.append(img)
+
+    sheet = Image.new("RGBA", (args.size * len(frames), args.size), (18, 18, 18, 255))
+    for i, f in enumerate(frames):
+        sheet.paste(f, (i * args.size, 0))
+    sheet.save(outdir / ("contact-%d.png" % args.size))
+    print("wrote", outdir / ("contact-%d.png" % args.size))
+
+    for name, phase, p, clock, date in (("night", "night", 1.0, "22:10", "TUE 16 DEC"),
+                                        ("day", "day", 0.55, "14:30", "TUE 16 DEC")):
+        gif = animate(args.size, phase, p, clock, date)
+        path = outdir / ("awake-%s-%d.gif" % (name, args.size))
+        gif[0].convert("P").save(path, save_all=True,
+                                 append_images=[f.convert("P") for f in gif[1:]],
+                                 duration=450, loop=0)
+        print("wrote", path)
+
+
+if __name__ == "__main__":
+    main()

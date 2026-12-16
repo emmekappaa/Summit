@@ -1,0 +1,9 @@
+project.manifest = manifest.xml
+
+base.sourcePath = source
+base.resourcePath = resources
+
+# The artwork is drawn procedurally from a cell grid sized off the screen
+# width, so there are no per-resolution resource folders to maintain. If a
+# device ever needs its own overrides, append them here, e.g.:
+#   vivoactive5.resourcePath = $(vivoactive5.resourcePath);resources-vivoactive5
