@@ -14,6 +14,10 @@ SPRITES = [
     ("FLAG_2", "flag_2.txt"),
     ("SUN", "sun.txt"),
     ("MOON", "moon.txt"),
+    ("CLOUD_A", "cloud_a.txt"),
+    ("CLOUD_B", "cloud_b.txt"),
+    ("BANNER", "banner.txt"),
+    ("PINE", "pine.txt"),
 ]
 FONTS = [("FONT_BIG", "font_big.txt"), ("FONT_SMALL", "font_small.txt")]
 PROFILES = [("RIDGE_MAIN", "ridge_main.txt"), ("RIDGE_FAR", "ridge_far.txt")]
@@ -61,11 +65,13 @@ def profile(const, filename):
 
 def mask(const, filename):
     out = ""
+    size = None
     for char, suffix in (("L", "_LIT"), ("W", "_SNOW")):
         runs, w, h = artlib.load_mask(filename, char)
         out += arr(const + suffix, [v for run in runs for v in run])
-        out += "    const %s_W = %d;\n    const %s_H = %d;\n" % (const, w, const, h)
-    return out
+        size = (w, h)
+    return out + "    const %s_W = %d;\n    const %s_H = %d;\n" % (
+        const, size[0], const, size[1])
 
 
 def icon():

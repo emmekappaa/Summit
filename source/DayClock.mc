@@ -94,10 +94,13 @@ module DayClock {
             }
         }
 
-        var cached = Storage.getValue("loc");
-        if (cached != null) {
+        // Stored as two scalars rather than an array: Storage hands back an
+        // untyped value and the compiler will not index it.
+        var lat = Storage.getValue("lat");
+        var lon = Storage.getValue("lon");
+        if (lat != null && lon != null) {
             return new Position.Location({
-                :latitude => cached[0], :longitude => cached[1], :format => :degrees
+                :latitude => lat, :longitude => lon, :format => :degrees
             });
         }
         return null;
@@ -105,7 +108,8 @@ module DayClock {
 
     function remember(loc) {
         var deg = loc.toDegrees();
-        Storage.setValue("loc", [ deg[0], deg[1] ]);
+        Storage.setValue("lat", deg[0]);
+        Storage.setValue("lon", deg[1]);
         return loc;
     }
 }

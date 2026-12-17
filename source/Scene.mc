@@ -15,6 +15,11 @@ module Scene {
     const STARS = [ 8,6, 17,12, 26,4, 34,16, 43,9, 58,5,
                     66,14, 74,7, 88,11, 94,20, 12,22, 50,18 ];
 
+    const SKY_STEPS = 5;
+    // x, y as percentages of the grid, then 0 for the wide cloud, 1 the small.
+    const CLOUDS = [ 6,5,0, 62,3,1, 30,23,1, 72,30,0 ];
+    const PINES = [ 4, 10, 15, 21, 74, 79, 85, 91, 96 ];
+
     var cell = 3;
     var cols = 128;
     var rows = 128;
@@ -61,15 +66,46 @@ module Scene {
         return ((START_X + (SUMMIT_X - START_X - 0.05) * progress) * cols).toNumber();
     }
 
+    // A stepped gradient with dithered boundaries: a flat fill reads as empty,
+    // and a smooth gradient is not what pixel art looks like.
     function drawSky(dc, pal, night, frame) {
-        dc.setColor(pal[0], pal[0]);
-        dc.clear();
-        if (!night) { return; }
-        dc.setColor(Palette.STAR, Gfx.COLOR_TRANSPARENT);
-        for (var i = 0; i < STARS.size(); i += 2) {
-            if ((frame + i / 2) % 3 == 0) { continue; }
-            dc.fillRectangle(px(STARS[i] * cols / 100), py(STARS[i + 1] * rows / 100),
-                             cell, cell);
+        var band = rows / SKY_STEPS + 1;
+        var i;
+        for (i = 0; i < SKY_STEPS; i += 1) {
+            fill(dc, Palette.mix(pal[0], pal[1], i, SKY_STEPS - 1), 0, i * band, cols, band);
+        }
+        for (i = 1; i < SKY_STEPS; i += 1) {
+            dc.setColor(Palette.mix(pal[0], pal[1], i - 1, SKY_STEPS - 1),
+                        Gfx.COLOR_TRANSPARENT);
+            for (var k = 0; k < 2; k += 1) {
+                var r = i * band + k;
+                for (var c = (r + k) % 2; c < cols; c += 2) {
+                    dc.fillRectangle(px(c), py(r), cell, cell);
+                }
+            }
+        }
+
+        if (night) {
+            dc.setColor(Palette.STAR, Gfx.COLOR_TRANSPARENT);
+            for (var j = 0; j < STARS.size(); j += 2) {
+                if ((frame + j / 2) % 3 == 0) { continue; }
+                dc.fillRectangle(px(STARS[j] * cols / 100), py(STARS[j + 1] * rows / 100),
+                                 cell, cell);
+            }
+        }
+
+        for (var n = 0; n < CLOUDS.size(); n += 3) {
+            var runs = (CLOUDS[n + 2] == 0) ? Art.CLOUD_A : Art.CLOUD_B;
+            drawShape(dc, runs, CLOUDS[n] * cols / 100, CLOUDS[n + 1] * rows / 100, pal[2]);
+        }
+    }
+
+    // Paints every run of a sprite in one colour, ignoring its palette indices.
+    function drawShape(dc, runs, col, row, colour) {
+        dc.setColor(colour, Gfx.COLOR_TRANSPARENT);
+        for (var i = 0; i < runs.size(); i += 4) {
+            dc.fillRectangle(px(col + runs[i]), py(row + runs[i + 1]),
+                             runs[i + 2] * cell, cell);
         }
     }
 
@@ -91,19 +127,28 @@ module Scene {
         var c;
         for (c = 0; c < cols; c += 1) {
             var fr = ridge(Art.RIDGE_FAR, c);
-            fill(dc, pal[1], c, fr, 1, rows - fr);
+            fill(dc, pal[3], c, fr, 1, rows - fr);
         }
+
+        // The Matterhorn's banner cloud, streaming off the summit.
+        drawShape(dc, Art.BANNER, summitCol + 1,
+                  ridge(Art.RIDGE_MAIN, summitCol) - Art.BANNER_H - 1, pal[2]);
+
         for (c = 0; c < cols; c += 1) {
             var r = ridge(Art.RIDGE_MAIN, c);
-            fill(dc, pal[3], c, r, 1, rows - r);
-            fill(dc, pal[4], c, r, 1, 1);
+            fill(dc, pal[5], c, r, 1, rows - r);
+            fill(dc, pal[6], c, r, 1, 1);
         }
-        drawFace(dc, Art.FACE_LIT, pal[2]);
-        drawFace(dc, Art.FACE_SNOW, pal[4]);
+        drawFace(dc, Art.FACE_LIT, pal[4]);
+        drawFace(dc, Art.FACE_SNOW, pal[6]);
 
         var floor = (GROUND * rows).toNumber();
+        for (var i = 0; i < PINES.size(); i += 1) {
+            drawShape(dc, Art.PINE, PINES[i] * cols / 100,
+                      floor + (i % 3) - 1 - Art.PINE_H, Palette.PINE);
+        }
         fill(dc, Palette.FLOOR, 0, floor, cols, rows - floor);
-        fill(dc, Palette.darken(pal[3], 7, 10), 0, floor, cols, 1);
+        fill(dc, Palette.darken(pal[5], 7, 10), 0, floor, cols, 1);
     }
 
     function drawFace(dc, runs, colour) {

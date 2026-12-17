@@ -20,13 +20,20 @@ START_X = 0.28            # where the climber starts at sunrise
 CLIMB_FROM = 0.45         # past this the slope is steep: axe out, arm up
 GROUND = 0.885            # valley floor: the dark strip the data sits on
 
-# Muted alpine palettes, one per phase: sky, far range, rock lit, rock shade, snow
+# Muted alpine palettes, one per phase. The sky is three tones with dithered
+# boundaries rather than one flat fill.
 PHASES = {
-    "dawn":  dict(sky=0x1A1020, far=0x3A3348, lit=0x7A5560, shade=0x55415A, snow=0xF0D8D0),
-    "day":   dict(sky=0x0B1A24, far=0x2E4A52, lit=0x56807C, shade=0x3E5F63, snow=0xDCE8E4),
-    "dusk":  dict(sky=0x150C18, far=0x32283E, lit=0x6E4650, shade=0x4A3348, snow=0xE8C8BC),
-    "night": dict(sky=0x05080E, far=0x1A222E, lit=0x303E4E, shade=0x232E3C, snow=0x9FB0C4),
+    "dawn":  dict(sky=(0x0E0818, 0x4A2438), cloud=0x7E4656,
+                  far=0x3A3348, lit=0x7A5560, shade=0x55415A, snow=0xF0D8D0),
+    "day":   dict(sky=(0x05101C, 0x1D3E4E), cloud=0x3A6878,
+                  far=0x2E4A52, lit=0x56807C, shade=0x3E5F63, snow=0xDCE8E4),
+    "dusk":  dict(sky=(0x0A0610, 0x44182C), cloud=0x72344A,
+                  far=0x32283E, lit=0x6E4650, shade=0x4A3348, snow=0xE8C8BC),
+    "night": dict(sky=(0x010308, 0x0D1420), cloud=0x243444,
+                  far=0x1A222E, lit=0x303E4E, shade=0x232E3C, snow=0x9FB0C4),
 }
+CLOUDS = [(0.06, 0.055, "a"), (0.62, 0.035, "b"), (0.30, 0.235, "b"), (0.72, 0.30, "a")]
+PINES = [0.04, 0.10, 0.15, 0.21, 0.74, 0.79, 0.85, 0.91, 0.96]
 THEME = 0xE89A5C          # peach, the default of eight
 TEXT_DIM = 0x9AA6AE
 STARS = [8,6, 17,12, 26,4, 34,16, 43,9, 58,5, 66,14, 74,7, 88,11, 94,20, 12,22, 50,18]
@@ -100,6 +107,45 @@ def centred_text(d, g, glyphs, text, row, colour, shadow=None, tracking=1):
 ROPE_WAVE = [0, 0, 1, 1, 1, 1, 0, 0, -1, -1, -1, -1]
 
 
+SKY_STEPS = 5
+
+
+def lerp_colour(a, b, t):
+    out = 0
+    for shift in (16, 8, 0):
+        ca = (a >> shift) & 0xFF
+        cb = (b >> shift) & 0xFF
+        out |= int(ca + (cb - ca) * t) << shift
+    return out
+
+
+def draw_sky(d, g, pal):
+    """A stepped gradient with dithered boundaries. A flat fill reads as empty,
+    and a smooth gradient is not what pixel art looks like."""
+    top, horizon = pal["sky"]
+    tones = [lerp_colour(top, horizon, i / (SKY_STEPS - 1.0)) for i in range(SKY_STEPS)]
+    # The gradient runs the whole height; the mountain is drawn over it.
+    band = g.rows // SKY_STEPS + 1
+    for i, tone in enumerate(tones):
+        cellrect(d, g, tone, 0, i * band, g.cols, band)
+    # Checkerboard two rows into each band, so the steps break up.
+    for i in range(1, SKY_STEPS):
+        for k in range(2):
+            r = i * band + k
+            for c in range((r + k) % 2, g.cols, 2):
+                cellrect(d, g, tones[i - 1], c, r, 1, 1)
+
+
+def draw_clouds(d, g, pal, which):
+    colour = pal["cloud"]
+    for fx, fy, kind in CLOUDS:
+        if kind != which:
+            continue
+        rows = artlib.load("cloud_%s.txt" % kind)
+        for x, y, w, _ in artlib.runs(rows):
+            cellrect(d, g, colour, int(fx * g.cols) + x, int(fy * g.rows) + y, w, 1)
+
+
 def draw_rope(d, g, profile, wx, wy, palette, run=16, sag=4.0):
     """The rope from the climber's harness back down the route: a sagging
     curve with a slow wave along it, lit every third cell so it reads as
@@ -135,8 +181,9 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     g = Grid(size, size)
     jacket = theme if jacket is None else jacket
     pal = PHASES[phase]
-    img = Image.new("RGBA", (size, size), rgb(pal["sky"]))
+    img = Image.new("RGBA", (size, size), rgb(pal["sky"][0]))
     d = ImageDraw.Draw(img)
+    draw_sky(d, g, pal)
 
     if phase == "night":
         for i in range(0, len(STARS), 2):
@@ -147,6 +194,9 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
 
     # Drawn before the mountain, so it rises out of the skyline and sets
     # behind it, and never crosses the digits.
+    draw_clouds(d, g, pal, "a")
+    draw_clouds(d, g, pal, "b")
+
     far = artlib.load_profile("ridge_far.txt")
     main = artlib.load_profile("ridge_main.txt")
     summit_x = min(main, key=lambda pt: pt[1])[0]
@@ -181,7 +231,15 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
             r1 = g.band_top + (my + 1) * g.band_rows // mh
             cellrect(d, g, colour, c0, r0, max(1, c1 - c0), max(1, r1 - r0))
 
+    pine = artlib.load("pine.txt")
+    pine_runs = artlib.runs(pine)
+    ph = len(pine)
     floor_row = int(GROUND * g.rows)
+    for i, fx in enumerate(PINES):
+        base = floor_row + (i % 3) - 1
+        for x, y, w, _ in pine_runs:
+            cellrect(d, g, 0x101A18, int(fx * g.cols) + x, base - ph + y, w, 1)
+
     cellrect(d, g, 0x0E1216, 0, floor_row, g.cols, g.rows - floor_row)
     cellrect(d, g, darken(pal["shade"], 0.7), 0, floor_row, g.cols, 1)
 
@@ -194,6 +252,12 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     fw, fh = artlib.size(flag)
     draw_sprite(d, g, artlib.runs(flag), summit_col - 1,
                 g.ridge(main, summit_col) - fh + 1, palette)
+
+    banner = artlib.load("banner.txt")
+    bh = len(banner)
+    for x, y, w, _ in artlib.runs(banner):
+        cellrect(d, g, pal["cloud"], summit_col + 1 + x,
+                 g.ridge(main, summit_col) - bh - 1 + y, w, 1)
 
     climber = artlib.load("climber_climb.txt" if progress >= CLIMB_FROM
                           else "climber_walk.txt")
@@ -210,10 +274,12 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     small = artlib.load_font("font_small.txt")
     shadow = darken(theme, 0.35)
 
-    centred_text(d, g, small, date, int(g.rows * 0.11), TEXT_DIM)
-    centred_text(d, g, big, clock, int(g.rows * 0.17), theme, shadow)
+    date_row = int(g.rows * 0.09)
+    clock_row = date_row + artlib.font_height(small) + 2
+    row = clock_row + artlib.font_height(big) + 4
 
-    row = int(g.rows * 0.29)
+    centred_text(d, g, small, date, date_row, TEXT_DIM)
+    centred_text(d, g, big, clock, clock_row, theme, shadow)
     if left:
         draw_text(d, g, small, left, int(g.cols * 0.20), row, TEXT_DIM)
     if right:

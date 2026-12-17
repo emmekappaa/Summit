@@ -1,10 +1,13 @@
 module Palette {
 
-    // Per phase: sky, far range, sunlit rock, shaded rock, snow.
-    const DAWN  = [ 0x1A1020, 0x3A3348, 0x7A5560, 0x55415A, 0xF0D8D0 ];
-    const DAY   = [ 0x0B1A24, 0x2E4A52, 0x56807C, 0x3E5F63, 0xDCE8E4 ];
-    const DUSK  = [ 0x150C18, 0x32283E, 0x6E4650, 0x4A3348, 0xE8C8BC ];
-    const NIGHT = [ 0x05080E, 0x1A222E, 0x303E4E, 0x232E3C, 0x9FB0C4 ];
+    // Per phase: sky top, sky horizon, cloud, far range, sunlit rock,
+    // shaded rock, snow.
+    const DAWN  = [ 0x0E0818, 0x4A2438, 0x7E4656, 0x3A3348, 0x7A5560, 0x55415A, 0xF0D8D0 ];
+    const DAY   = [ 0x05101C, 0x1D3E4E, 0x3A6878, 0x2E4A52, 0x56807C, 0x3E5F63, 0xDCE8E4 ];
+    const DUSK  = [ 0x0A0610, 0x44182C, 0x72344A, 0x32283E, 0x6E4650, 0x4A3348, 0xE8C8BC ];
+    const NIGHT = [ 0x010308, 0x0D1420, 0x243444, 0x1A222E, 0x303E4E, 0x232E3C, 0x9FB0C4 ];
+
+    const PINE  = 0x101A18;
 
     const STAR  = 0xC8D4E4;
     const FLOOR = 0x0E1216;
@@ -29,6 +32,16 @@ module Palette {
             return COLOURS[fallback];
         }
         return COLOURS[index];
+    }
+
+    function mix(a, b, numerator, denominator) {
+        var out = 0;
+        for (var shift = 0; shift <= 16; shift += 8) {
+            var ca = (a >> shift) & 0xFF;
+            var cb = (b >> shift) & 0xFF;
+            out = out | ((ca + (cb - ca) * numerator / denominator) << shift);
+        }
+        return out;
     }
 
     function scale(c, numerator, denominator) {

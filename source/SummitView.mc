@@ -72,14 +72,15 @@ class SummitView extends Ui.WatchFace {
         Scene.drawFlag(dc, mFrame, sprites);
         Scene.drawClimber(dc, progress, sprites);
 
+        // Stacked by font height: the rows cannot collide at any screen size.
         var small = PixelText.small();
-        PixelText.centred(dc, small, dateLine(), (Scene.rows * 0.11).toNumber(),
-                          Palette.TEXT);
-        PixelText.centredShadowed(dc, PixelText.big(), clockLine(),
-                                  (Scene.rows * 0.17).toNumber(), clockColour,
-                                  Palette.darken(clockColour, 35, 100));
+        var dateRow = (Scene.rows * 0.09).toNumber();
+        var clockRow = dateRow + Art.FONT_SMALL_H + 2;
+        var row = clockRow + Art.FONT_BIG_H + 4;
 
-        var row = (Scene.rows * 0.29).toNumber();
+        PixelText.centred(dc, small, dateLine(), dateRow, Palette.TEXT);
+        PixelText.centredShadowed(dc, PixelText.big(), clockLine(), clockRow,
+                                  clockColour, Palette.darken(clockColour, 35, 100));
         var left = field(setting("fieldLeft", 1));
         if (left != null) {
             PixelText.draw(dc, small, left, (Scene.cols * 0.20).toNumber(), row,
@@ -123,7 +124,8 @@ class SummitView extends Ui.WatchFace {
         var text = clockLine();
         var w = PixelText.width(font[0], font[1], text);
         PixelText.draw(dc, font, text, (Scene.cols - w) / 2 + jx,
-                       (Scene.rows * 0.17).toNumber() + jy, 0x888888);
+                       (Scene.rows * 0.09).toNumber() + Art.FONT_SMALL_H + 2 + jy,
+                       0x888888);
     }
 
     hidden function clockLine() {

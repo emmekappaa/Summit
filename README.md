@@ -40,6 +40,7 @@ Everything in `art/` is plain text and is the single source of truth:
 | `climber_walk.txt`, `climber_climb.txt` | the two poses, one character per big pixel |
 | `flag_0/1/2.txt` | the three frames of the flag wave |
 | `sun.txt`, `moon.txt` | what crosses the sky |
+| `cloud_a/b.txt`, `banner.txt`, `pine.txt` | clouds, the summit banner, the treeline |
 | `font_big.txt`, `font_small.txt` | the two hand-drawn pixel fonts |
 | `ridge_main.txt`, `ridge_far.txt` | mountain outlines, as control points |
 | `face_mask.txt` | three-tone shading of the Matterhorn's face |
@@ -90,6 +91,8 @@ and the two must be kept in sync by hand.
 
 ## Status
 
-Art, layout, render pipeline and the Monkey C side are all in place and in
-sync. Not yet run on hardware or in the Connect IQ simulator, so expect font
-metrics and timings to need a pass.
+Builds and runs clean in the Connect IQ simulator on vivoactive 5. Not yet
+run on hardware.
+
+Text rows are stacked by font height rather than by fractions of the screen,
+so the date, clock and data fields cannot collide at any screen size.
