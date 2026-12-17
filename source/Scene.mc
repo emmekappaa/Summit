@@ -1,4 +1,5 @@
 using Toybox.Graphics as Gfx;
+using Toybox.Time;
 
 // Everything is laid out on a grid of big pixels sized from the screen width,
 // so the art stays crisp on every device without per-resolution resources.
@@ -11,6 +12,12 @@ module Scene {
     const START_X = 0.28;
     const CLIMB_FROM = 0.45;
     const SUMMIT_X = 0.5235;
+    const ROPE_SPAN = 18;
+
+    // Seconds from the Garmin epoch to a known new moon, and the length of a
+    // synodic month. Enough to name the phase without any API or permission.
+    const NEW_MOON = 316116840;
+    const SYNODIC = 2551443;
 
     const STARS = [ 8,6, 17,12, 26,4, 34,16, 43,9, 58,5,
                     66,14, 74,7, 88,11, 94,20, 12,22, 50,18 ];
@@ -111,16 +118,44 @@ module Scene {
 
     // Behind the mountain, so it rises out of the skyline and sets behind it.
     function drawSunMoon(dc, night, progress, palette) {
-        var runs = night ? Art.MOON : Art.SUN;
-        var w = night ? Art.MOON_W : Art.SUN_W;
-        var h = night ? Art.MOON_H : Art.SUN_H;
         var ax = 0.14 + 0.72 * progress;
         // Hidden while it is behind the summit.
         if (ax > SUMMIT_X - 0.09 && ax < SUMMIT_X + 0.09) { return; }
         var swing = 2.0 * progress - 1.0;
         var ay = 0.445 - 0.050 * (1.0 - swing * swing);
-        drawSprite(dc, runs, (ax * cols).toNumber() - w / 2,
-                   (ay * rows).toNumber() - h / 2, palette);
+
+        var runs = Art.SUN;
+        var w = Art.SUN_W;
+        var h = Art.SUN_H;
+        var mirrored = false;
+
+        if (night) {
+            var eighth = moonEighth();
+            if (eighth == 0) { return; }          // new moon: nothing to draw
+            mirrored = eighth > 4;
+            var shape = mirrored ? 8 - eighth : eighth;
+            if (shape == 1) { runs = Art.MOON_CRESCENT; w = Art.MOON_CRESCENT_W; h = Art.MOON_CRESCENT_H; }
+            else if (shape == 2) { runs = Art.MOON_HALF; w = Art.MOON_HALF_W; h = Art.MOON_HALF_H; }
+            else if (shape == 3) { runs = Art.MOON_GIBBOUS; w = Art.MOON_GIBBOUS_W; h = Art.MOON_GIBBOUS_H; }
+            else { runs = Art.MOON_FULL; w = Art.MOON_FULL_W; h = Art.MOON_FULL_H; }
+        }
+
+        var col = (ax * cols).toNumber() - w / 2;
+        var row = (ay * rows).toNumber() - h / 2;
+        if (mirrored) {
+            drawSpriteMirrored(dc, runs, w, col, row, palette);
+        } else {
+            drawSprite(dc, runs, col, row, palette);
+        }
+    }
+
+    // 0 new, 2 first quarter, 4 full, 6 last quarter. Waxing is lit on the
+    // right, so anything past full is the same shape mirrored.
+    function moonEighth() {
+        var age = Time.now().value() - NEW_MOON;
+        age = age % SYNODIC;
+        if (age < 0) { age += SYNODIC; }
+        return ((age * 8 + SYNODIC / 2) / SYNODIC) % 8;
     }
 
     function drawMountain(dc, pal) {
@@ -175,6 +210,14 @@ module Scene {
         }
     }
 
+    function drawSpriteMirrored(dc, runs, spriteWidth, col, row, palette) {
+        for (var i = 0; i < runs.size(); i += 4) {
+            dc.setColor(palette[runs[i + 3]], Gfx.COLOR_TRANSPARENT);
+            dc.fillRectangle(px(col + spriteWidth - runs[i] - runs[i + 2]),
+                             py(row + runs[i + 1]), runs[i + 2] * cell, cell);
+        }
+    }
+
     function drawFlag(dc, frame, palette) {
         var runs = Art.FLAG_0;
         if (frame % 3 == 1) { runs = Art.FLAG_1; }
@@ -185,27 +228,35 @@ module Scene {
 
     function drawClimber(dc, progress, palette) {
         var climbing = progress >= CLIMB_FROM;
+        var col = climberCol(progress);
+
+        // On the steep ground he is on a rope, and a rope has two ends: the
+        // second on the partner below, in a darker shade of the same jacket.
+        if (climbing) {
+            var partner = col - ROPE_SPAN;
+            var second = palette.slice(0, null);
+            second[2] = Palette.scale(palette[2], 60, 100);
+            second[3] = Palette.scale(second[2], 55, 100);
+            drawSprite(dc, Art.CLIMBER_WALK, partner - Art.CLIMBER_WALK_W / 2,
+                       ridge(Art.RIDGE_MAIN, partner) - Art.CLIMBER_WALK_H + 1, second);
+            drawRope(dc, col + 1, ridge(Art.RIDGE_MAIN, col) - 9,
+                     partner + 1, ridge(Art.RIDGE_MAIN, partner) - 9, palette);
+        }
+
         var runs = climbing ? Art.CLIMBER_CLIMB : Art.CLIMBER_WALK;
         var w = climbing ? Art.CLIMBER_CLIMB_W : Art.CLIMBER_WALK_W;
         var h = climbing ? Art.CLIMBER_CLIMB_H : Art.CLIMBER_WALK_H;
-        var col = climberCol(progress);
         drawSprite(dc, runs, col - w / 2, ridge(Art.RIDGE_MAIN, col) - h + 1, palette);
-        if (climbing) {
-            drawRope(dc, col + 1, ridge(Art.RIDGE_MAIN, col) - 9, palette);
-        }
     }
 
     // A rope does not hang as a clean curve: this rides on top of the sag.
     const ROPE_WAVE = [ 0, 0, 1, 1, 1, 1, 0, 0, -1, -1, -1, -1 ];
 
-    // Hangs from the harness back down the route, lit every third cell so it
-    // reads as twisted rather than as a drawn line.
-    function drawRope(dc, wx, wy, palette) {
-        var run = 16;
-        var ax = wx - run;
-        if (ax < 0) { ax = 0; }
-        var ay = ridge(Art.RIDGE_MAIN, ax) - 1;
-        var steps = run * 3;
+    // Between the two harnesses, lit every third cell so it reads as twisted
+    // rather than as a drawn line.
+    function drawRope(dc, wx, wy, ax, ay, palette) {
+        var steps = (wx - ax) * 3;
+        if (steps < 1) { return; }
         for (var i = 0; i <= steps; i += 1) {
             var t = i.toFloat() / steps;
             // 4 cells of sag, as a parabola: no Math.sin needed.

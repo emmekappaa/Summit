@@ -5,6 +5,7 @@ simulator. Mirrors the layout constants in source/Scene.mc; keep them in sync.
     python3 tools/preview.py [--size 240]
 """
 import argparse
+import datetime
 import math
 import pathlib
 
@@ -18,6 +19,7 @@ BAND_TOP = 0.44           # the scene owns everything below this
 # SUMMIT_X is read from the traced profile, not guessed.
 START_X = 0.28            # where the climber starts at sunrise
 CLIMB_FROM = 0.45         # past this the slope is steep: axe out, arm up
+ROPE_SPAN = 18            # cells between the two climbers
 GROUND = 0.885            # valley floor: the dark strip the data sits on
 
 # Muted alpine palettes, one per phase. The sky is three tones with dithered
@@ -146,13 +148,10 @@ def draw_clouds(d, g, pal, which):
             cellrect(d, g, colour, int(fx * g.cols) + x, int(fy * g.rows) + y, w, 1)
 
 
-def draw_rope(d, g, profile, wx, wy, palette, run=16, sag=4.0):
-    """The rope from the climber's harness back down the route: a sagging
-    curve with a slow wave along it, lit every third cell so it reads as
-    twisted rather than as a drawn line."""
-    ax = max(0, wx - run)
-    ay = g.ridge(profile, ax) - 1
-    steps = run * 3
+def draw_rope(d, g, wx, wy, ax, ay, palette, sag=4.0):
+    """The rope between the two harnesses: a sagging curve with a slow wave
+    along it, lit every third cell so it reads as twisted rather than drawn."""
+    steps = abs(wx - ax) * 3
     prev = None
     for i in range(steps + 1):
         t = i / steps
@@ -177,9 +176,12 @@ def palette_of(jacket, rope=0x4A7FD8):
 
 def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
            theme=THEME, frame=0, jacket=None, rope=0x4A7FD8,
-           left="18*", right="7842"):
+           left="18*", right="7842", moon_days=None):
     g = Grid(size, size)
     jacket = theme if jacket is None else jacket
+    if moon_days is None:
+        ref = datetime.datetime(2000, 1, 6, 18, 14, tzinfo=datetime.timezone.utc)
+        moon_days = (datetime.datetime.now(datetime.timezone.utc) - ref).days
     pal = PHASES[phase]
     img = Image.new("RGBA", (size, size), rgb(pal["sky"][0]))
     d = ImageDraw.Draw(img)
@@ -201,13 +203,21 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     main = artlib.load_profile("ridge_main.txt")
     summit_x = min(main, key=lambda pt: pt[1])[0]
 
-    body = artlib.load("moon.txt" if phase == "night" else "sun.txt")
-    bw, bh = artlib.size(body)
     ax = 0.14 + 0.72 * progress
     ay = 0.445 - 0.050 * (1.0 - (2.0 * progress - 1.0) ** 2)
     if abs(ax - summit_x) > 0.09:
-        draw_sprite(d, g, artlib.runs(body), int(ax * g.cols) - bw // 2,
-                    int(ay * g.rows) - bh // 2, palette_of(jacket, rope))
+        if phase == "night":
+            shape, mirrored = artlib.moon_phase(moon_days)
+            body = artlib.load(artlib.MOON_SHAPES[shape]) if shape is not None else None
+        else:
+            body, mirrored = artlib.load("sun.txt"), False
+        if body is not None:
+            bw, bh = artlib.size(body)
+            runs = artlib.runs(body)
+            if mirrored:
+                runs = [(bw - x - w, y, w, c) for x, y, w, c in runs]
+            draw_sprite(d, g, runs, int(ax * g.cols) - bw // 2,
+                        int(ay * g.rows) - bh // 2, palette_of(jacket, rope))
 
     for c in range(g.cols):
         r = g.ridge(far, c)
@@ -264,11 +274,23 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     cw, ch = artlib.size(climber)
     fx = START_X + (summit_x - START_X - 0.05) * progress
     col = int(fx * g.cols)
-    draw_sprite(d, g, artlib.runs(climber), col - cw // 2, g.ridge(main, col) - ch + 1, palette)
 
-    # Roped up only on the steep ground; on the approach it stays coiled.
+    # On the steep ground he is on a rope, and a rope has two ends: the second
+    # on the partner below, in a darker shade of the same jacket.
     if progress >= CLIMB_FROM:
-        draw_rope(d, g, main, col + 1, g.ridge(main, col) - 9, palette)
+        partner_col = col - ROPE_SPAN
+        second = list(palette)
+        second[2] = darken(palette[2], 0.6)
+        second[3] = darken(second[2])
+        follower = artlib.load("climber_walk.txt")
+        fw, fh = artlib.size(follower)
+        draw_sprite(d, g, artlib.runs(follower), partner_col - fw // 2,
+                    g.ridge(main, partner_col) - fh + 1, second)
+        draw_rope(d, g, col + 1, g.ridge(main, col) - 9,
+                  partner_col + 1, g.ridge(main, partner_col) - 9, palette)
+
+    draw_sprite(d, g, artlib.runs(climber), col - cw // 2,
+                g.ridge(main, col) - ch + 1, palette)
 
     big = artlib.load_font("font_big.txt")
     small = artlib.load_font("font_small.txt")

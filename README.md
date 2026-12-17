@@ -39,7 +39,7 @@ Everything in `art/` is plain text and is the single source of truth:
 | --- | --- |
 | `climber_walk.txt`, `climber_climb.txt` | the two poses, one character per big pixel |
 | `flag_0/1/2.txt` | the three frames of the flag wave |
-| `sun.txt`, `moon.txt` | what crosses the sky |
+| `sun.txt`, `moon_*.txt` | what crosses the sky, moon in four shapes |
 | `cloud_a/b.txt`, `banner.txt`, `pine.txt` | clouds, the summit banner, the treeline |
 | `font_big.txt`, `font_small.txt` | the two hand-drawn pixel fonts |
 | `ridge_main.txt`, `ridge_far.txt` | mountain outlines, as control points |
@@ -48,7 +48,12 @@ Everything in `art/` is plain text and is the single source of truth:
 
 The climber carries a coiled rope on the pack and an ice axe. Past 45% of the
 day the ground steepens: he switches to the climbing pose, the axe comes up,
-and the rope comes out and hangs from his harness back down the route.
+and the rope comes out — with a partner on the other end of it, in a darker
+shade of the same jacket.
+
+The moon is the real one. Its phase comes from the date against a known new
+moon, so it needs no API and no permission; four shapes cover eight phases,
+since waxing and waning are mirror images.
 
 ## Settings
 

@@ -152,3 +152,22 @@ def load_mask(name, char):
             out.append((x, y, w))
             x += w
     return out, len(rows[0]), len(rows)
+
+
+SYNODIC_DAYS = 29.530588853
+MOON_SHAPES = ["moon_crescent.txt", "moon_half.txt", "moon_gibbous.txt", "moon_full.txt"]
+
+
+def moon_phase(days_since_reference):
+    """-> (sprite index 0-3, mirrored). Waxing is lit on the right.
+
+    Eight phases: new, waxing crescent, first quarter, waxing gibbous, full,
+    waning gibbous, last quarter, waning crescent. New draws nothing.
+    """
+    age = days_since_reference % SYNODIC_DAYS
+    eighth = int(age / SYNODIC_DAYS * 8 + 0.5) % 8
+    if eighth == 0:
+        return None, False
+    if eighth <= 4:
+        return [None, 0, 1, 2, 3][eighth], False
+    return [None, None, None, None, None, 2, 1, 0][eighth], True
