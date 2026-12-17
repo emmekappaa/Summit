@@ -54,10 +54,6 @@ module Palette {
         return (r << 16) | (g << 8) | b;
     }
 
-    function darken(c, numerator, denominator) {
-        return scale(c, numerator, denominator);
-    }
-
     // Sprite palette. 2 and 3 follow the jacket, 12 and 13 the rope.
     function sprite(jacket, rope) {
         return [

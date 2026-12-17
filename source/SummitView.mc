@@ -12,12 +12,32 @@ class SummitView extends Ui.WatchFace {
     hidden var mBurnInProtect = false;
     hidden var mFrame = 0;
 
+    // Settings resolved into colours once, not on every draw.
+    hidden var mSprites = null;
+    hidden var mPartnerSprites = null;
+    hidden var mClockColour = 0;
+    hidden var mPartner = false;
+    hidden var mFieldLeft = 1;
+    hidden var mFieldRight = 2;
+
     function initialize() {
         WatchFace.initialize();
         var settings = System.getDeviceSettings();
         if (settings has :requiresBurnInProtection) {
             mBurnInProtect = settings.requiresBurnInProtection;
         }
+        readSettings();
+    }
+
+    function readSettings() {
+        var jacket = Palette.colour(setting("jacketColour", 0), 0);
+        var rope = Palette.colour(setting("ropeColour", 10), 10);
+        mSprites = Palette.sprite(jacket, rope);
+        mPartnerSprites = Palette.sprite(Palette.scale(jacket, 60, 100), rope);
+        mClockColour = Palette.colour(setting("clockColour", 0), 0);
+        mPartner = setting("ropePartner", false);
+        mFieldLeft = setting("fieldLeft", 1);
+        mFieldRight = setting("fieldRight", 2);
     }
 
     function onLayout(dc) {
@@ -62,31 +82,27 @@ class SummitView extends Ui.WatchFace {
         var progress = st[:progress];
         var night = (st[:phase] == :night);
         var pal = Palette.phase(st[:phase]);
-        var clockColour = Palette.colour(setting("clockColour", 0), 0);
-        var sprites = Palette.sprite(Palette.colour(setting("jacketColour", 0), 0),
-                                     Palette.colour(setting("ropeColour", 10), 10));
-
         Scene.drawSky(dc, pal, night, mFrame);
-        Scene.drawSunMoon(dc, night, progress, sprites);
+        Scene.drawSunMoon(dc, night, progress, mSprites);
         Scene.drawMountain(dc, pal);
-        Scene.drawFlag(dc, mFrame, sprites);
-        Scene.drawClimber(dc, progress, sprites, setting("ropePartner", false));
+        Scene.drawFlag(dc, mFrame, mSprites);
+        Scene.drawClimber(dc, progress, mSprites, mPartnerSprites, mPartner);
 
         // Stacked by font height: the rows cannot collide at any screen size.
-        var small = PixelText.small();
+        var small = PixelText.SMALL;
         var dateRow = (Scene.rows * 0.09).toNumber();
         var clockRow = dateRow + Art.FONT_SMALL_H + 2;
         var row = clockRow + Art.FONT_BIG_H + 4;
 
         PixelText.centred(dc, small, dateLine(), dateRow, Palette.TEXT);
-        PixelText.centredShadowed(dc, PixelText.big(), clockLine(), clockRow,
-                                  clockColour, Palette.darken(clockColour, 35, 100));
-        var left = field(setting("fieldLeft", 1));
+        PixelText.centredShadowed(dc, PixelText.BIG, clockLine(), clockRow,
+                                  mClockColour, Palette.scale(mClockColour, 35, 100));
+        var left = field(mFieldLeft);
         if (left != null) {
             PixelText.draw(dc, small, left, (Scene.cols * 0.20).toNumber(), row,
                            Palette.TEXT);
         }
-        var right = field(setting("fieldRight", 2));
+        var right = field(mFieldRight);
         if (right != null) {
             var w = PixelText.width(small[0], small[1], right);
             PixelText.draw(dc, small, right, (Scene.cols * 0.80).toNumber() - w, row,
@@ -119,19 +135,18 @@ class SummitView extends Ui.WatchFace {
             var col = Scene.climberCol(st[:progress]);
             Scene.drawOutline(dc, Art.CLIMBER_CLIMB,
                               col - Art.CLIMBER_CLIMB_W / 2 + jx,
-                              Scene.ridge(Art.RIDGE_MAIN, col) - Art.CLIMBER_CLIMB_H + 1 + jy,
+                              Scene.ridgeAt(col) - Art.CLIMBER_CLIMB_H + 1 + jy,
                               0x555555);
 
             dc.setColor(0x333333, Gfx.COLOR_TRANSPARENT);
             for (var c = 0; c < Scene.cols; c += 3) {
                 dc.fillRectangle(Scene.px(c),
-                                 Scene.py(Scene.ridge(Art.RIDGE_MAIN, c) + jy),
+                                 Scene.py(Scene.ridgeAt(c) + jy),
                                  Scene.cell, Scene.cell);
             }
         }
 
-        var font = [ Art.FONT_AOD_CHARS, Art.FONT_AOD_W,
-                     Art.FONT_AOD_OFF, Art.FONT_AOD_RUNS ];
+        var font = PixelText.AOD;
         var text = clockLine();
         var w = PixelText.width(font[0], font[1], text);
         PixelText.draw(dc, font, text, (Scene.cols - w) / 2 + jx,

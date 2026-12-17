@@ -22,7 +22,7 @@ module Scene {
     const STARS = [ 8,6, 17,12, 26,4, 34,16, 43,9, 58,5,
                     66,14, 74,7, 88,11, 94,20, 12,22, 50,18 ];
 
-    const SKY_STEPS = 5;
+    const SKY_STEPS = 4;
     // x, y as percentages of the grid, then 0 for the wide cloud, 1 the small.
     const CLOUDS = [ 6,5,0, 62,3,1, 30,23,1, 72,30,0 ];
     const PINES = [ 4, 10, 15, 21, 74, 79, 85, 91, 96 ];
@@ -38,6 +38,10 @@ module Scene {
     var bandRows = 0;
     var summitCol = 0;
 
+    // Ridge row per column, resolved once at layout instead of on every draw.
+    var mMain = null;
+    var mFar = null;
+
     function init(dc) {
         width = dc.getWidth();
         height = dc.getHeight();
@@ -50,6 +54,27 @@ module Scene {
         bandTop = (BAND_TOP * rows).toNumber();
         bandRows = rows - bandTop;
         summitCol = (SUMMIT_X * cols).toNumber();
+
+        mMain = new [cols];
+        mFar = new [cols];
+        for (var c = 0; c < cols; c += 1) {
+            mMain[c] = sample(Art.RIDGE_MAIN, c);
+            mFar[c] = sample(Art.RIDGE_FAR, c);
+        }
+    }
+
+    // Outlines are stored as 128 samples in thousandths of the scene band.
+    function sample(profile, col) {
+        var i = col * 128 / cols;
+        if (i < 0) { i = 0; }
+        if (i > 127) { i = 127; }
+        return bandTop + profile[i] * bandRows / 1000;
+    }
+
+    function ridgeAt(col) {
+        if (col < 0) { col = 0; }
+        if (col >= cols) { col = cols - 1; }
+        return mMain[col];
     }
 
     function px(c) { return ox + c * cell; }
@@ -59,14 +84,6 @@ module Scene {
         if (w <= 0 || h <= 0) { return; }
         dc.setColor(colour, Gfx.COLOR_TRANSPARENT);
         dc.fillRectangle(px(c), py(r), w * cell, h * cell);
-    }
-
-    // Outlines are stored as 128 samples in thousandths of the scene band.
-    function ridge(profile, col) {
-        var i = col * 128 / cols;
-        if (i < 0) { i = 0; }
-        if (i > 127) { i = 127; }
-        return bandTop + profile[i] * bandRows / 1000;
     }
 
     function climberCol(progress) {
@@ -84,11 +101,9 @@ module Scene {
         for (i = 1; i < SKY_STEPS; i += 1) {
             dc.setColor(Palette.mix(pal[0], pal[1], i - 1, SKY_STEPS - 1),
                         Gfx.COLOR_TRANSPARENT);
-            for (var k = 0; k < 2; k += 1) {
-                var r = i * band + k;
-                for (var c = (r + k) % 2; c < cols; c += 2) {
-                    dc.fillRectangle(px(c), py(r), cell, cell);
-                }
+            var r = i * band;
+            for (var c = r % 2; c < cols; c += 2) {
+                dc.fillRectangle(px(c), py(r), cell, cell);
             }
         }
 
@@ -161,16 +176,16 @@ module Scene {
     function drawMountain(dc, pal) {
         var c;
         for (c = 0; c < cols; c += 1) {
-            var fr = ridge(Art.RIDGE_FAR, c);
+            var fr = mFar[c];
             fill(dc, pal[3], c, fr, 1, rows - fr);
         }
 
         // The Matterhorn's banner cloud, streaming off the summit.
         drawShape(dc, Art.BANNER, summitCol + 1,
-                  ridge(Art.RIDGE_MAIN, summitCol) - Art.BANNER_H - 1, pal[2]);
+                  mMain[summitCol] - Art.BANNER_H - 1, pal[2]);
 
         for (c = 0; c < cols; c += 1) {
-            var r = ridge(Art.RIDGE_MAIN, c);
+            var r = mMain[c];
             fill(dc, pal[5], c, r, 1, rows - r);
             fill(dc, pal[6], c, r, 1, 1);
         }
@@ -183,7 +198,7 @@ module Scene {
                       floor + (i % 3) - 1 - Art.PINE_H, Palette.PINE);
         }
         fill(dc, Palette.FLOOR, 0, floor, cols, rows - floor);
-        fill(dc, Palette.darken(pal[5], 7, 10), 0, floor, cols, 1);
+        fill(dc, Palette.scale(pal[5], 7, 10), 0, floor, cols, 1);
     }
 
     function drawFace(dc, runs, colour) {
@@ -234,10 +249,10 @@ module Scene {
         if (frame % 3 == 1) { runs = Art.FLAG_1; }
         if (frame % 3 == 2) { runs = Art.FLAG_2; }
         drawSprite(dc, runs, summitCol - 1,
-                   ridge(Art.RIDGE_MAIN, summitCol) - Art.FLAG_0_H + 1, palette);
+                   mMain[summitCol] - Art.FLAG_0_H + 1, palette);
     }
 
-    function drawClimber(dc, progress, palette, withPartner) {
+    function drawClimber(dc, progress, palette, second, withPartner) {
         var climbing = progress >= CLIMB_FROM;
         var col = climberCol(progress);
 
@@ -245,19 +260,16 @@ module Scene {
         // tie it to. Climbing alone, it stays coiled on the pack.
         if (climbing && withPartner) {
             var partner = col - ROPE_SPAN;
-            var second = palette.slice(0, null);
-            second[2] = Palette.scale(palette[2], 60, 100);
-            second[3] = Palette.scale(second[2], 55, 100);
             drawSprite(dc, Art.CLIMBER_WALK, partner - Art.CLIMBER_WALK_W / 2,
-                       ridge(Art.RIDGE_MAIN, partner) - Art.CLIMBER_WALK_H + 1, second);
-            drawRope(dc, col + 1, ridge(Art.RIDGE_MAIN, col) - 9,
-                     partner + 1, ridge(Art.RIDGE_MAIN, partner) - 9, palette);
+                       ridgeAt(partner) - Art.CLIMBER_WALK_H + 1, second);
+            drawRope(dc, col + 1, ridgeAt(col) - 9,
+                     partner + 1, ridgeAt(partner) - 9, palette);
         }
 
         var runs = climbing ? Art.CLIMBER_CLIMB : Art.CLIMBER_WALK;
         var w = climbing ? Art.CLIMBER_CLIMB_W : Art.CLIMBER_WALK_W;
         var h = climbing ? Art.CLIMBER_CLIMB_H : Art.CLIMBER_WALK_H;
-        drawSprite(dc, runs, col - w / 2, ridge(Art.RIDGE_MAIN, col) - h + 1, palette);
+        drawSprite(dc, runs, col - w / 2, ridgeAt(col) - h + 1, palette);
     }
 
     // A rope does not hang as a clean curve: this rides on top of the sag.

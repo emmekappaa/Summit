@@ -47,11 +47,8 @@ module PixelText {
         draw(dc, font, text, col, row, colour);
     }
 
-    function big() {
-        return [ Art.FONT_BIG_CHARS, Art.FONT_BIG_W, Art.FONT_BIG_OFF, Art.FONT_BIG_RUNS ];
-    }
-
-    function small() {
-        return [ Art.FONT_SMALL_CHARS, Art.FONT_SMALL_W, Art.FONT_SMALL_OFF, Art.FONT_SMALL_RUNS ];
-    }
+    // A font is [chars, widths, offsets, runs]. Built once, not per draw.
+    const BIG = [ Art.FONT_BIG_CHARS, Art.FONT_BIG_W, Art.FONT_BIG_OFF, Art.FONT_BIG_RUNS ];
+    const SMALL = [ Art.FONT_SMALL_CHARS, Art.FONT_SMALL_W, Art.FONT_SMALL_OFF, Art.FONT_SMALL_RUNS ];
+    const AOD = [ Art.FONT_AOD_CHARS, Art.FONT_AOD_W, Art.FONT_AOD_OFF, Art.FONT_AOD_RUNS ];
 }

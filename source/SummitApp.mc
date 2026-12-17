@@ -7,11 +7,17 @@ class SummitApp extends App.AppBase {
         AppBase.initialize();
     }
 
+    hidden var mView = null;
+
     function getInitialView() {
-        return [ new SummitView() ];
+        mView = new SummitView();
+        return [ mView ];
     }
 
     function onSettingsChanged() {
+        if (mView != null) {
+            mView.readSettings();
+        }
         Ui.requestUpdate();
     }
 }

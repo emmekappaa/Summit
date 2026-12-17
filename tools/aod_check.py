@@ -10,7 +10,8 @@ path -- the simulator shows you the picture, not the numbers.
 import argparse
 
 import artlib
-from preview import Grid, BASE_CELLS
+import gen_art
+from preview import Grid
 
 OUTLINE_ONLY = True       # mirrors the Monkey C path
 CLOCK = "10:24"
@@ -46,7 +47,7 @@ def lit_cells(size, minute):
         for c in range(0, g.cols, 3):
             cells.add((c, g.ridge(main, c) + jy))
 
-    font = __import__("gen_art").hollow_glyphs("font_big.txt")
+    font = gen_art.hollow_glyphs("font_big.txt")
     small_h = artlib.font_height(artlib.load_font("font_small.txt"))
     x = (g.cols - sum(font[ch][0] + 1 for ch in CLOCK) + 1) // 2
     row = int(g.rows * 0.09) + small_h + 2

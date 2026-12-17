@@ -22,8 +22,8 @@ CLIMB_FROM = 0.45         # past this the slope is steep: axe out, arm up
 ROPE_SPAN = 18            # cells between the two climbers
 GROUND = 0.885            # valley floor: the dark strip the data sits on
 
-# Muted alpine palettes, one per phase. The sky is three tones with dithered
-# boundaries rather than one flat fill.
+# Muted alpine palettes, one per phase. The sky is a stepped gradient from
+# `sky[0]` at the top to `sky[1]` at the horizon.
 PHASES = {
     "dawn":  dict(sky=(0x0E0818, 0x4A2438), cloud=0x7E4656,
                   far=0x3A3348, lit=0x7A5560, shade=0x55415A, snow=0xF0D8D0),
@@ -36,7 +36,8 @@ PHASES = {
 }
 CLOUDS = [(0.06, 0.055, "a"), (0.62, 0.035, "b"), (0.30, 0.235, "b"), (0.72, 0.30, "a")]
 PINES = [0.04, 0.10, 0.15, 0.21, 0.74, 0.79, 0.85, 0.91, 0.96]
-THEME = 0xE89A5C          # peach, the default of eight
+JACKET = 0xE89A5C         # peach, the default of twelve
+ROPE = 0x4A7FD8
 TEXT_DIM = 0x9AA6AE
 STARS = [8,6, 17,12, 26,4, 34,16, 43,9, 58,5, 66,14, 74,7, 88,11, 94,20, 12,22, 50,18]
 
@@ -53,7 +54,9 @@ def darken(c, f=0.55):
 class Grid:
     def __init__(self, w, h):
         self.w, self.h = w, h
-        self.cell = max(2, round(w / BASE_CELLS))
+        # Integer maths, exactly as Scene.mc does it: Python's round()
+        # is banker's rounding and disagrees at the halfway point.
+        self.cell = max(2, (w + BASE_CELLS // 2) // BASE_CELLS)
         self.cols = -(-w // self.cell)
         self.rows = -(-h // self.cell)
         self.ox = (w - self.cols * self.cell) // 2
@@ -109,7 +112,7 @@ def centred_text(d, g, glyphs, text, row, colour, shadow=None, tracking=1):
 ROPE_WAVE = [0, 0, 1, 1, 1, 1, 0, 0, -1, -1, -1, -1]
 
 
-SKY_STEPS = 5
+SKY_STEPS = 4
 
 
 def lerp_colour(a, b, t):
@@ -132,10 +135,9 @@ def draw_sky(d, g, pal):
         cellrect(d, g, tone, 0, i * band, g.cols, band)
     # Checkerboard two rows into each band, so the steps break up.
     for i in range(1, SKY_STEPS):
-        for k in range(2):
-            r = i * band + k
-            for c in range((r + k) % 2, g.cols, 2):
-                cellrect(d, g, tones[i - 1], c, r, 1, 1)
+        r = i * band
+        for c in range(r % 2, g.cols, 2):
+            cellrect(d, g, tones[i - 1], c, r, 1, 1)
 
 
 def draw_clouds(d, g, pal, which):
@@ -175,15 +177,17 @@ def palette_of(jacket, rope=0x4A7FD8):
 
 
 def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
-           theme=THEME, frame=0, jacket=None, rope=0x4A7FD8,
-           left="18*", right="7842", moon_days=None, partner=False):
-    g = Grid(size, size)
-    jacket = theme if jacket is None else jacket
+           height=None, shape="round", frame=0, jacket=JACKET, rope=ROPE,
+           clock_colour=None, left="18*", right="7842", moon_days=None,
+           partner=False):
+    g = Grid(size, height or size)
+    clock_colour = jacket if clock_colour is None else clock_colour
     if moon_days is None:
         ref = datetime.datetime(2000, 1, 6, 18, 14, tzinfo=datetime.timezone.utc)
         moon_days = (datetime.datetime.now(datetime.timezone.utc) - ref).days
     pal = PHASES[phase]
-    img = Image.new("RGBA", (size, size), rgb(pal["sky"][0]))
+    h = height or size
+    img = Image.new("RGBA", (size, h), rgb(pal["sky"][0]))
     d = ImageDraw.Draw(img)
     draw_sky(d, g, pal)
 
@@ -255,9 +259,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
 
     palette = palette_of(jacket, rope)
 
-    # A summit cross, not a flag: the Matterhorn has one, and it keeps the
-    # theme colour exclusive to the climber and the digits.
-    # Anchored on the pole column so it meets the rock.
+    # Anchored on the pole column so the flag meets the rock.
     flag = artlib.load("flag_%d.txt" % (frame % 3))
     fw, fh = artlib.size(flag)
     draw_sprite(d, g, artlib.runs(flag), summit_col - 1,
@@ -294,14 +296,14 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
 
     big = artlib.load_font("font_big.txt")
     small = artlib.load_font("font_small.txt")
-    shadow = darken(theme, 0.35)
+    shadow = darken(clock_colour, 0.35)
 
     date_row = int(g.rows * 0.09)
     clock_row = date_row + artlib.font_height(small) + 2
     row = clock_row + artlib.font_height(big) + 4
 
     centred_text(d, g, small, date, date_row, TEXT_DIM)
-    centred_text(d, g, big, clock, clock_row, theme, shadow)
+    centred_text(d, g, big, clock, clock_row, clock_colour, shadow)
     if left:
         draw_text(d, g, small, left, int(g.cols * 0.20), row, TEXT_DIM)
     if right:
@@ -309,9 +311,11 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
         draw_text(d, g, small, right, int(g.cols * 0.80) - w, row, TEXT_DIM)
     centred_text(d, g, small, "85%", int(g.rows * 0.915), TEXT_DIM)
 
-    mask = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(mask).ellipse([0, 0, size - 1, size - 1], fill=255)
-    out = Image.new("RGBA", (size, size), (18, 18, 18, 255))
+    if shape != "round":
+        return img
+    mask = Image.new("L", (size, h), 0)
+    ImageDraw.Draw(mask).ellipse([0, 0, size - 1, h - 1], fill=255)
+    out = Image.new("RGBA", (size, h), (18, 18, 18, 255))
     out.paste(img, (0, 0), mask)
     return out
 
