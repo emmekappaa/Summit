@@ -8,11 +8,13 @@
         launcherIcon="@Drawables.LauncherIcon"
         minApiLevel="3.1.0">
 
-        <!-- Start with the dev device only. Add the rest with the VS Code
-             command "Monkey C: Edit Products", which writes the exact
-             product ids the SDK knows about. -->
         <iq:products>
             <iq:product id="vivoactive5"/>
+            <iq:product id="fr255"/>
+            <iq:product id="fr965"/>
+            <iq:product id="venu3"/>
+            <iq:product id="venusq2"/>
+            <iq:product id="fenix7"/>
         </iq:products>
 
         <iq:permissions>

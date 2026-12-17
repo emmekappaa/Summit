@@ -218,6 +218,17 @@ module Scene {
         }
     }
 
+    // Only the outline cells of a sprite, in one colour: one-cell-thick
+    // features for the always-on path.
+    function drawOutline(dc, runs, col, row, colour) {
+        dc.setColor(colour, Gfx.COLOR_TRANSPARENT);
+        for (var i = 0; i < runs.size(); i += 4) {
+            if (runs[i + 3] != 0) { continue; }
+            dc.fillRectangle(px(col + runs[i]), py(row + runs[i + 1]),
+                             runs[i + 2] * cell, cell);
+        }
+    }
+
     function drawFlag(dc, frame, palette) {
         var runs = Art.FLAG_0;
         if (frame % 3 == 1) { runs = Art.FLAG_1; }

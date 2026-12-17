@@ -22,8 +22,12 @@ So the design puts its motion where it is actually seen:
 * **Once a minute** the climber moves and the palette shifts.
 * **While you are looking** the stars twinkle and the flag waves — three frames
   cycling, stopping on the flat frame when the watch goes back to sleep.
-* **Always-on** is a separate, dim rendering path, nudged by one cell a minute
-  to satisfy the burn-in rule.
+* **Always-on** is a separate, dim rendering path: outlines only, shifted on a
+  four-step cycle, with the scene drawn on alternate minutes.
+  `tools/aod_check.py` measures it against both burn-in rules — it reports
+  ~2.3% of pixels lit and a longest run of 3 minutes, against limits of 10%
+  and 3. Run it after touching that path; the simulator shows you the
+  picture, not the numbers.
 
 ## How the art works
 
@@ -101,8 +105,9 @@ and the two must be kept in sync by hand.
 
 ## Status
 
-Builds and runs clean in the Connect IQ simulator on vivoactive 5. Not yet
-run on hardware.
+Builds clean for vivoactive 5, fr255, fr965, venu3, venusq2 and fenix7 —
+round and square, MIP and AMOLED, 240px to 454px. Runs in the simulator.
+Not yet run on hardware.
 
 Text rows are stacked by font height rather than by fractions of the screen,
 so the date, clock and data fields cannot collide at any screen size.

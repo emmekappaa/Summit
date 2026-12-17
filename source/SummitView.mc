@@ -96,31 +96,42 @@ class SummitView extends Ui.WatchFace {
                           Palette.TEXT);
     }
 
-    // AMOLED always-on: at most ~10% of pixels lit, and nothing lit for longer
-    // than three minutes, so this is a dim silhouette nudged every minute.
+    // AMOLED always-on. Two rules: at most ~10% of pixels lit, and nothing lit
+    // for longer than three minutes. Measured by tools/aod_check.py, which is
+    // how these numbers were chosen rather than guessed.
+    //
+    // Everything is drawn as outlines, so features are one cell thick; the
+    // whole image shifts on a four-step cycle; and the scene is drawn on
+    // alternate minutes only, because shifting an outline can still leave a
+    // pixel lit where another part of it lands, whereas going dark cannot.
+    hidden const AOD_JITTER = [ 0, 0, -1, 0, 0, -1, 0, 1 ];
+
     hidden function drawAlwaysOn(dc, st) {
         dc.setColor(Gfx.COLOR_BLACK, Gfx.COLOR_BLACK);
         dc.clear();
 
-        var clock = System.getClockTime();
-        var jx = (clock.min % 3) - 1;
-        var jy = ((clock.min / 3) % 3) - 1;
+        var minute = System.getClockTime().min;
+        var step = (minute % 4) * 2;
+        var jx = AOD_JITTER[step];
+        var jy = AOD_JITTER[step + 1];
 
-        var dim = new [14];
-        for (var i = 0; i < 14; i += 1) { dim[i] = 0x555555; }
+        if (minute % 2 == 0) {
+            var col = Scene.climberCol(st[:progress]);
+            Scene.drawOutline(dc, Art.CLIMBER_CLIMB,
+                              col - Art.CLIMBER_CLIMB_W / 2 + jx,
+                              Scene.ridge(Art.RIDGE_MAIN, col) - Art.CLIMBER_CLIMB_H + 1 + jy,
+                              0x555555);
 
-        var col = Scene.climberCol(st[:progress]);
-        Scene.drawSprite(dc, Art.CLIMBER_CLIMB, col - Art.CLIMBER_CLIMB_W / 2 + jx,
-                         Scene.ridge(Art.RIDGE_MAIN, col) - Art.CLIMBER_CLIMB_H + 1 + jy,
-                         dim);
-
-        dc.setColor(0x333333, Gfx.COLOR_TRANSPARENT);
-        for (var c = 0; c < Scene.cols; c += 3) {
-            dc.fillRectangle(Scene.px(c), Scene.py(Scene.ridge(Art.RIDGE_MAIN, c) + jy),
-                             Scene.cell, Scene.cell);
+            dc.setColor(0x333333, Gfx.COLOR_TRANSPARENT);
+            for (var c = 0; c < Scene.cols; c += 3) {
+                dc.fillRectangle(Scene.px(c),
+                                 Scene.py(Scene.ridge(Art.RIDGE_MAIN, c) + jy),
+                                 Scene.cell, Scene.cell);
+            }
         }
 
-        var font = PixelText.big();
+        var font = [ Art.FONT_AOD_CHARS, Art.FONT_AOD_W,
+                     Art.FONT_AOD_OFF, Art.FONT_AOD_RUNS ];
         var text = clockLine();
         var w = PixelText.width(font[0], font[1], text);
         PixelText.draw(dc, font, text, (Scene.cols - w) / 2 + jx,

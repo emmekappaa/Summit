@@ -171,3 +171,30 @@ def moon_phase(days_since_reference):
     if eighth <= 4:
         return [None, 0, 1, 2, 3][eighth], False
     return [None, None, None, None, None, 2, 1, 0][eighth], True
+
+
+def outline(rows, lit="1"):
+    """Hollow out a glyph: keep only lit cells touching an unlit one.
+
+    Always-on rendering needs features one cell thick, so that a shift of two
+    cells clears every pixel it lit the minute before.
+    """
+    h = len(rows)
+    w = max(len(r) for r in rows)
+    out = []
+    for y, row in enumerate(rows):
+        line = []
+        for x in range(w):
+            c = row[x] if x < len(row) else "."
+            if c != lit:
+                line.append(".")
+                continue
+            edge = False
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if not (0 <= ny < h and 0 <= nx < len(rows[ny])) or rows[ny][nx] != lit:
+                    edge = True
+                    break
+            line.append(lit if edge else ".")
+        out.append("".join(line))
+    return out

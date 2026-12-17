@@ -23,6 +23,8 @@ SPRITES = [
     ("PINE", "pine.txt"),
 ]
 FONTS = [("FONT_BIG", "font_big.txt"), ("FONT_SMALL", "font_small.txt")]
+# The always-on path draws hollow digits: one-cell strokes clear on every shift.
+HOLLOW = [("FONT_AOD", "font_big.txt")]
 PROFILES = [("RIDGE_MAIN", "ridge_main.txt"), ("RIDGE_FAR", "ridge_far.txt")]
 PROFILE_N = 128
 
@@ -39,8 +41,10 @@ def sprite(const, filename):
             + arr(const, flat))
 
 
-def font(const, filename):
+def font(const, filename, hollow=False):
     glyphs = artlib.load_font(filename)
+    if hollow:
+        glyphs = hollow_glyphs(filename)
     chars = sorted(glyphs)
     widths, offsets, flat = [], [], []
     for ch in chars:
@@ -56,6 +60,34 @@ def font(const, filename):
             + arr(const + "_W", widths)
             + arr(const + "_OFF", offsets)
             + arr(const + "_RUNS", flat))
+
+
+def hollow_glyphs(filename):
+    """The same font with every glyph reduced to its outline."""
+    out = {}
+    for line in artlib._lines(filename):
+        line = line.strip()
+        if not line.startswith("@"):
+            continue
+        char, bits = line[1:].split(" ", 1)
+        if char == "_":
+            char = " "
+        rows = artlib.outline(bits.split("/"))
+        width = max(len(r) for r in rows)
+        rl = []
+        for y, row in enumerate(rows):
+            x = 0
+            while x < len(row):
+                if row[x] != "1":
+                    x += 1
+                    continue
+                w = 1
+                while x + w < len(row) and row[x + w] == "1":
+                    w += 1
+                rl.append((x, y, w))
+                x += w
+        out[char] = (width, rl)
+    return out
 
 
 def profile(const, filename):
@@ -101,6 +133,8 @@ def main():
         parts.append(sprite(const, filename))
     for const, filename in FONTS:
         parts.append(font(const, filename))
+    for const, filename in HOLLOW:
+        parts.append(font(const, filename, hollow=True))
     for const, filename in PROFILES:
         parts.append(profile(const, filename))
     parts.append(mask("FACE", "face_mask.txt"))
