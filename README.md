@@ -67,6 +67,10 @@ Five, all on the watch:
 The sun, the flag and the rock keep their own colours: only the three the
 wearer picked ever change.
 
+The date follows the watch's own language. The pixel font carries A-Z and
+digits only, so languages whose names need other glyphs fall back to a
+numeric date rather than dropping characters.
+
 ## Working on it
 
 ```sh

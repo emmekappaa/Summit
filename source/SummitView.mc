@@ -138,9 +138,27 @@ class SummitView extends Ui.WatchFace {
         return hour.format("%02d") + ":" + clock.min.format("%02d");
     }
 
+    // FORMAT_MEDIUM gives the weekday and month in the watch's own language,
+    // which is what we want -- but the pixel font only carries A-Z and digits.
+    // Anything else (accents, Cyrillic, CJK) would silently drop characters,
+    // so those languages get a numeric date instead of a broken one.
     hidden function dateLine() {
         var now = Gregorian.info(Time.now(), Time.FORMAT_MEDIUM);
-        return (now.day_of_week + " " + now.day.format("%d") + " " + now.month).toUpper();
+        var text = (now.day_of_week + " " + now.day.format("%d") + " " + now.month).toUpper();
+        if (renderable(text)) {
+            return text;
+        }
+        var short = Gregorian.info(Time.now(), Time.FORMAT_SHORT);
+        return short.day.format("%d") + "." + short.month.format("%d");
+    }
+
+    hidden function renderable(text) {
+        for (var i = 0; i < text.length(); i += 1) {
+            if (Art.FONT_SMALL_CHARS.find(text.substring(i, i + 1)) == null) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // 0 off, 1 temperature, 2 steps, 3 heart rate, 4 calories,
