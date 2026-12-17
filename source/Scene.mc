@@ -226,13 +226,13 @@ module Scene {
                    ridge(Art.RIDGE_MAIN, summitCol) - Art.FLAG_0_H + 1, palette);
     }
 
-    function drawClimber(dc, progress, palette) {
+    function drawClimber(dc, progress, palette, withPartner) {
         var climbing = progress >= CLIMB_FROM;
         var col = climberCol(progress);
 
-        // On the steep ground he is on a rope, and a rope has two ends: the
-        // second on the partner below, in a darker shade of the same jacket.
-        if (climbing) {
+        // A rope has two ends, so it only comes out when there is a partner to
+        // tie it to. Climbing alone, it stays coiled on the pack.
+        if (climbing && withPartner) {
             var partner = col - ROPE_SPAN;
             var second = palette.slice(0, null);
             second[2] = Palette.scale(palette[2], 60, 100);

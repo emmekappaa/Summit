@@ -70,7 +70,7 @@ class SummitView extends Ui.WatchFace {
         Scene.drawSunMoon(dc, night, progress, sprites);
         Scene.drawMountain(dc, pal);
         Scene.drawFlag(dc, mFrame, sprites);
-        Scene.drawClimber(dc, progress, sprites);
+        Scene.drawClimber(dc, progress, sprites, setting("ropePartner", false));
 
         // Stacked by font height: the rows cannot collide at any screen size.
         var small = PixelText.small();

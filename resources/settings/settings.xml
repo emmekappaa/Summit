@@ -47,6 +47,9 @@
             <listEntry value="11">@Strings.ColGold</listEntry>
         </settingConfig>
     </setting>
+    <setting propertyKey="@Properties.ropePartner" title="@Strings.ropePartner">
+        <settingConfig type="boolean"/>
+    </setting>
     <setting propertyKey="@Properties.fieldLeft" title="@Strings.fieldLeft">
         <settingConfig type="list">
             <listEntry value="0">@Strings.FldOff</listEntry>

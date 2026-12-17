@@ -176,7 +176,7 @@ def palette_of(jacket, rope=0x4A7FD8):
 
 def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
            theme=THEME, frame=0, jacket=None, rope=0x4A7FD8,
-           left="18*", right="7842", moon_days=None):
+           left="18*", right="7842", moon_days=None, partner=False):
     g = Grid(size, size)
     jacket = theme if jacket is None else jacket
     if moon_days is None:
@@ -277,7 +277,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
 
     # On the steep ground he is on a rope, and a rope has two ends: the second
     # on the partner below, in a darker shade of the same jacket.
-    if progress >= CLIMB_FROM:
+    if progress >= CLIMB_FROM and partner:
         partner_col = col - ROPE_SPAN
         second = list(palette)
         second[2] = darken(palette[2], 0.6)

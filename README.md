@@ -48,8 +48,8 @@ Everything in `art/` is plain text and is the single source of truth:
 
 The climber carries a coiled rope on the pack and an ice axe. Past 45% of the
 day the ground steepens: he switches to the climbing pose, the axe comes up,
-and the rope comes out — with a partner on the other end of it, in a darker
-shade of the same jacket.
+and the rope comes out — but only if the wearer has turned on the climbing
+partner, since a rope needs two ends. Alone, it stays coiled on the pack.
 
 The moon is the real one. Its phase comes from the date against a known new
 moon, so it needs no API and no permission; four shapes cover eight phases,
@@ -64,6 +64,7 @@ Five, all on the watch:
 | Jacket colour | twelve |
 | Rope colour | twelve, independent of the jacket |
 | Clock colour | twelve |
+| Climbing partner | off by default; on, a second climber ties into the rope |
 | Left field | off, temperature, steps, heart rate, calories, distance, floors, battery |
 | Right field | the same list |
 
