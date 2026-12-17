@@ -33,12 +33,22 @@ def arr(name, values):
     return "    const %s = [ %s ];\n" % (name, ", ".join(str(v) for v in values))
 
 
+def pack(x, y, w, ci=0):
+    """One Number per run instead of three or four.
+
+    Every field fits in a byte, and the arrays are the bulk of the app's
+    memory, so this is the difference between running and not running on a
+    96KB device.
+    """
+    return x | (y << 8) | (w << 16) | (ci << 24)
+
+
 def sprite(const, filename):
     rows = artlib.load(filename)
     w, h = artlib.size(rows)
-    flat = [v for run in artlib.runs(rows) for v in run]
+    packed = [pack(*run) for run in artlib.runs(rows)]
     return ("    const %s_W = %d;\n    const %s_H = %d;\n" % (const, w, const, h)
-            + arr(const, flat))
+            + arr(const, packed))
 
 
 def font(const, filename, hollow=False):
@@ -46,20 +56,19 @@ def font(const, filename, hollow=False):
     if hollow:
         glyphs = hollow_glyphs(filename)
     chars = sorted(glyphs)
-    widths, offsets, flat = [], [], []
+    widths, offsets, packed = [], [], []
     for ch in chars:
         w, rl = glyphs[ch]
         widths.append(w)
-        offsets.append(len(flat) // 3)
-        for run in rl:
-            flat += list(run)
-    offsets.append(len(flat) // 3)
+        offsets.append(len(packed))
+        packed += [pack(*run) for run in rl]
+    offsets.append(len(packed))
     escaped = "".join(chars).replace("\\", "\\\\").replace('"', '\\"')
     return ('    const %s_CHARS = "%s";\n' % (const, escaped)
             + "    const %s_H = %d;\n" % (const, artlib.font_height(glyphs))
             + arr(const + "_W", widths)
             + arr(const + "_OFF", offsets)
-            + arr(const + "_RUNS", flat))
+            + arr(const + "_RUNS", packed))
 
 
 def hollow_glyphs(filename):
@@ -103,7 +112,7 @@ def mask(const, filename):
     size = None
     for char, suffix in (("L", "_LIT"), ("W", "_SNOW")):
         runs, w, h = artlib.load_mask(filename, char)
-        out += arr(const + suffix, [v for run in runs for v in run])
+        out += arr(const + suffix, [pack(*run) for run in runs])
         size = (w, h)
     return out + "    const %s_W = %d;\n    const %s_H = %d;\n" % (
         const, size[0], const, size[1])

@@ -3,7 +3,46 @@ project.manifest = manifest.xml
 base.sourcePath = source
 base.resourcePath = resources
 
-# The artwork is drawn procedurally from a cell grid sized off the screen
-# width, so there are no per-resolution resource folders to maintain. If a
-# device ever needs its own overrides, append them here, e.g.:
-#   vivoactive5.resourcePath = $(vivoactive5.resourcePath);resources-vivoactive5
+# The scene is drawn procedurally from a cell grid sized off the screen
+# width, so there are no per-resolution resource folders to maintain.
+#
+# Devices with a tight memory and CPU budget build the (:lite) variants
+# of the expensive drawing: same silhouette and climber, no shading mask
+# and no sky dithering. Everything else builds (:detail).
+base.excludeAnnotations = lite
+
+d2delta.excludeAnnotations = detail
+d2deltas.excludeAnnotations = detail
+descentmk1.excludeAnnotations = detail
+descentmk2s.excludeAnnotations = detail
+enduro.excludeAnnotations = detail
+fenix5.excludeAnnotations = detail
+fenix5plus.excludeAnnotations = detail
+fenix5s.excludeAnnotations = detail
+fenix5splus.excludeAnnotations = detail
+fenix5x.excludeAnnotations = detail
+fenix5xplus.excludeAnnotations = detail
+fenix6.excludeAnnotations = detail
+fenix6pro.excludeAnnotations = detail
+fenix6s.excludeAnnotations = detail
+fenix6spro.excludeAnnotations = detail
+fenixchronos.excludeAnnotations = detail
+fr245.excludeAnnotations = detail
+fr245m.excludeAnnotations = detail
+fr645.excludeAnnotations = detail
+fr645m.excludeAnnotations = detail
+fr745.excludeAnnotations = detail
+fr935.excludeAnnotations = detail
+fr945.excludeAnnotations = detail
+fr945lte.excludeAnnotations = detail
+marqadventurer.excludeAnnotations = detail
+marqathlete.excludeAnnotations = detail
+marqaviator.excludeAnnotations = detail
+marqcaptain.excludeAnnotations = detail
+marqcommander.excludeAnnotations = detail
+marqdriver.excludeAnnotations = detail
+marqexpedition.excludeAnnotations = detail
+marqgolfer.excludeAnnotations = detail
+venusq.excludeAnnotations = detail
+vivoactive3m.excludeAnnotations = detail
+vivoactive3mlte.excludeAnnotations = detail

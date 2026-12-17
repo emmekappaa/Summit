@@ -98,14 +98,7 @@ module Scene {
         for (i = 0; i < SKY_STEPS; i += 1) {
             fill(dc, Palette.mix(pal[0], pal[1], i, SKY_STEPS - 1), 0, i * band, cols, band);
         }
-        for (i = 1; i < SKY_STEPS; i += 1) {
-            dc.setColor(Palette.mix(pal[0], pal[1], i - 1, SKY_STEPS - 1),
-                        Gfx.COLOR_TRANSPARENT);
-            var r = i * band;
-            for (var c = r % 2; c < cols; c += 2) {
-                dc.fillRectangle(px(c), py(r), cell, cell);
-            }
-        }
+        ditherSky(dc, pal, band);
 
         if (night) {
             dc.setColor(Palette.STAR, Gfx.COLOR_TRANSPARENT);
@@ -122,12 +115,31 @@ module Scene {
         }
     }
 
+    // Runs are packed one per Number: x | y<<8 | w<<16 | paletteIndex<<24.
+
+    (:detail)
+    function ditherSky(dc, pal, band) {
+        for (var i = 1; i < SKY_STEPS; i += 1) {
+            dc.setColor(Palette.mix(pal[0], pal[1], i - 1, SKY_STEPS - 1),
+                        Gfx.COLOR_TRANSPARENT);
+            var r = i * band;
+            for (var c = r % 2; c < cols; c += 2) {
+                dc.fillRectangle(px(c), py(r), cell, cell);
+            }
+        }
+    }
+
+    (:lite)
+    function ditherSky(dc, pal, band) {
+    }
+
     // Paints every run of a sprite in one colour, ignoring its palette indices.
     function drawShape(dc, runs, col, row, colour) {
         dc.setColor(colour, Gfx.COLOR_TRANSPARENT);
-        for (var i = 0; i < runs.size(); i += 4) {
-            dc.fillRectangle(px(col + runs[i]), py(row + runs[i + 1]),
-                             runs[i + 2] * cell, cell);
+        for (var i = 0; i < runs.size(); i += 1) {
+            var v = runs[i];
+            dc.fillRectangle(px(col + (v & 0xFF)), py(row + ((v >> 8) & 0xFF)),
+                             ((v >> 16) & 0xFF) * cell, cell);
         }
     }
 
@@ -189,8 +201,7 @@ module Scene {
             fill(dc, pal[5], c, r, 1, rows - r);
             fill(dc, pal[6], c, r, 1, 1);
         }
-        drawFace(dc, Art.FACE_LIT, pal[4]);
-        drawFace(dc, Art.FACE_SNOW, pal[6]);
+        drawFaceDetail(dc, pal);
 
         var floor = (GROUND * rows).toNumber();
         for (var i = 0; i < PINES.size(); i += 1) {
@@ -201,13 +212,29 @@ module Scene {
         fill(dc, Palette.scale(pal[5], 7, 10), 0, floor, cols, 1);
     }
 
+    // The shading mask is the single most expensive thing on screen. Devices
+    // with a tight budget get the mountain without it: same silhouette, same
+    // lit ridge, no couloirs. Chosen by annotation in monkey.jungle.
+    (:detail)
+    function drawFaceDetail(dc, pal) {
+        drawFace(dc, Art.FACE_LIT, pal[4]);
+        drawFace(dc, Art.FACE_SNOW, pal[6]);
+    }
+
+    (:lite)
+    function drawFaceDetail(dc, pal) {
+    }
+
     function drawFace(dc, runs, colour) {
         dc.setColor(colour, Gfx.COLOR_TRANSPARENT);
-        for (var i = 0; i < runs.size(); i += 3) {
-            var c0 = runs[i] * cols / Art.FACE_W;
-            var c1 = (runs[i] + runs[i + 2]) * cols / Art.FACE_W;
-            var r0 = bandTop + runs[i + 1] * bandRows / Art.FACE_H;
-            var r1 = bandTop + (runs[i + 1] + 1) * bandRows / Art.FACE_H;
+        for (var i = 0; i < runs.size(); i += 1) {
+            var v = runs[i];
+            var x = v & 0xFF;
+            var y = (v >> 8) & 0xFF;
+            var c0 = x * cols / Art.FACE_W;
+            var c1 = (x + ((v >> 16) & 0xFF)) * cols / Art.FACE_W;
+            var r0 = bandTop + y * bandRows / Art.FACE_H;
+            var r1 = bandTop + (y + 1) * bandRows / Art.FACE_H;
             var w = c1 - c0;
             var h = r1 - r0;
             if (w < 1) { w = 1; }
@@ -216,20 +243,22 @@ module Scene {
         }
     }
 
-    // Flat [x, y, w, paletteIndex, ...] run lists, drawn at a cell position.
     function drawSprite(dc, runs, col, row, palette) {
-        for (var i = 0; i < runs.size(); i += 4) {
-            dc.setColor(palette[runs[i + 3]], Gfx.COLOR_TRANSPARENT);
-            dc.fillRectangle(px(col + runs[i]), py(row + runs[i + 1]),
-                             runs[i + 2] * cell, cell);
+        for (var i = 0; i < runs.size(); i += 1) {
+            var v = runs[i];
+            dc.setColor(palette[(v >> 24) & 0xFF], Gfx.COLOR_TRANSPARENT);
+            dc.fillRectangle(px(col + (v & 0xFF)), py(row + ((v >> 8) & 0xFF)),
+                             ((v >> 16) & 0xFF) * cell, cell);
         }
     }
 
     function drawSpriteMirrored(dc, runs, spriteWidth, col, row, palette) {
-        for (var i = 0; i < runs.size(); i += 4) {
-            dc.setColor(palette[runs[i + 3]], Gfx.COLOR_TRANSPARENT);
-            dc.fillRectangle(px(col + spriteWidth - runs[i] - runs[i + 2]),
-                             py(row + runs[i + 1]), runs[i + 2] * cell, cell);
+        for (var i = 0; i < runs.size(); i += 1) {
+            var v = runs[i];
+            var w = (v >> 16) & 0xFF;
+            dc.setColor(palette[(v >> 24) & 0xFF], Gfx.COLOR_TRANSPARENT);
+            dc.fillRectangle(px(col + spriteWidth - (v & 0xFF) - w),
+                             py(row + ((v >> 8) & 0xFF)), w * cell, cell);
         }
     }
 
@@ -237,10 +266,11 @@ module Scene {
     // features for the always-on path.
     function drawOutline(dc, runs, col, row, colour) {
         dc.setColor(colour, Gfx.COLOR_TRANSPARENT);
-        for (var i = 0; i < runs.size(); i += 4) {
-            if (runs[i + 3] != 0) { continue; }
-            dc.fillRectangle(px(col + runs[i]), py(row + runs[i + 1]),
-                             runs[i + 2] * cell, cell);
+        for (var i = 0; i < runs.size(); i += 1) {
+            var v = runs[i];
+            if (((v >> 24) & 0xFF) != 0) { continue; }
+            dc.fillRectangle(px(col + (v & 0xFF)), py(row + ((v >> 8) & 0xFF)),
+                             ((v >> 16) & 0xFF) * cell, cell);
         }
     }
 

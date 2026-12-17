@@ -90,6 +90,24 @@ Monkey C's integer division disagree at the halfway point.
 The simulator shows you the picture, not the numbers, and the picture looks
 fine either way. Run it after touching that path.
 
+## Devices
+
+120 of the 149 devices that can run a watch face, across 12 screen families and
+11 resolutions from 218x218 to 466x466, MIP and AMOLED, round and rectangular.
+
+Excluded on purpose:
+
+* **Under 8 bits per pixel** (20 devices) — the monochrome Instinct Solar line
+  and the old 16-colour fenix 3 / FR230. A 14-colour palette with dithering
+  needs its own art there, not a smaller version of this one.
+* **Connect IQ below 3.1** (20 devices), which `minApiLevel` already excludes.
+
+35 of the 120 build the `(:lite)` variants: no shading mask, no sky dithering.
+Same silhouette, same lit ridge, same climber, flag, sun and moon. The split is
+by memory budget (<= 112KB) rather than by which devices happened to fail,
+because near the limit the result is not stable — d2delta passes and fenix5
+does not on nearly identical hardware.
+
 ## Building
 
 1. Connect IQ SDK via the SDK Manager, plus the Monkey C extension for VS Code.
@@ -104,9 +122,16 @@ them in batches and run each one.
 
 ## Status
 
-Builds and runs clean in the simulator on **vivoactive5, fr255, fr965, venu3,
-venusq2 and fenix7** — round and rectangular, MIP and AMOLED, 260px to 454px.
-Not yet run on hardware.
+All 120 declared devices build, and every one of them has been launched in the
+simulator and checked for runtime errors. Not yet run on hardware.
+
+Two failure modes showed up only when running, never when compiling:
+
+* **Out of memory** on 96KB devices. Run data was three or four array elements
+  each; packing it into one Number per run (`x | y<<8 | w<<16 | colour<<24`)
+  took 5693 elements down to 2015 and fixed it.
+* **Watchdog, "Code Executed Too Long"**, on the oldest MIP devices. Disabling
+  one element at a time showed the shading mask was the cost; hence `(:lite)`.
 
 Always-on measures 2.3% of pixels lit and a longest run of 3 minutes, against
 limits of 10% and 3. The three minutes is the clock, which is always on screen;
@@ -117,9 +142,12 @@ own palette and layout.
 
 ## Notes for later
 
-- Only six of about 180 devices are declared.
-- The grid is sized from screen width, so a rectangular screen gets a taller
-  grid than a square one. It looks right on venusq2, but anything much further
-  from square has not been checked.
+- Compiling is not testing. Every runtime failure in this project got through
+  the compiler cleanly.
+- Run data is packed one run per Number. Keep it that way; it is the
+  difference between running and not running on a 96KB device.
 - Text rows stack by font height rather than by fractions of the screen, so
   they cannot collide at any size. Keep it that way when adding rows.
+- `preview.py` must mirror `Scene.mc` including its integer arithmetic.
+  Python's `round()` is banker's rounding and disagrees with Monkey C's
+  integer division at the halfway point.

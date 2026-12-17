@@ -27,11 +27,13 @@ module PixelText {
         for (var i = 0; i < text.length(); i += 1) {
             var g = chars.find(text.substring(i, i + 1));
             if (g == null) { continue; }
-            var from = offsets[g] * 3;
-            var to = offsets[g + 1] * 3;
-            for (var k = from; k < to; k += 3) {
-                dc.fillRectangle(Scene.px(x + runs[k]), Scene.py(row + runs[k + 1]),
-                                 runs[k + 2] * Scene.cell, Scene.cell);
+            // Runs are packed one per Number: x | y<<8 | w<<16.
+            var to = offsets[g + 1];
+            for (var k = offsets[g]; k < to; k += 1) {
+                var v = runs[k];
+                dc.fillRectangle(Scene.px(x + (v & 0xFF)),
+                                 Scene.py(row + ((v >> 8) & 0xFF)),
+                                 ((v >> 16) & 0xFF) * Scene.cell, Scene.cell);
             }
             x += widths[g] + TRACKING;
         }
