@@ -1,4 +1,7 @@
 <properties>
-    <property id="themeColor" type="number">0</property>
-    <property id="showSteps" type="boolean">true</property>
+    <property id="jacketColour" type="number">0</property>
+    <property id="ropeColour" type="number">10</property>
+    <property id="clockColour" type="number">0</property>
+    <property id="fieldLeft" type="number">1</property>
+    <property id="fieldRight" type="number">2</property>
 </properties>

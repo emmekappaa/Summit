@@ -8,7 +8,7 @@ ART = ROOT / "art"
 CHARS = {
     "O": 0, "S": 1, "J": 2, "j": 3, "P": 4,
     "K": 5, "B": 6, "b": 7, "H": 8, "W": 9, "R": 10,
-    "M": 11, "C": 12, "c": 13,
+    "M": 11, "C": 12, "c": 13, "Y": 14,
 }
 
 # Placeholder palette, mirrored in source/Palette.mc. Index 2/3 are replaced at
@@ -28,6 +28,7 @@ PALETTE = [
     0xA8B2BC,  # 11 steel (ice axe)
     0x2E6FA8,  # 12 rope
     0x6BA6D8,  # 13 rope, lit side
+    0xF0B040,  # 14 sun
 ]
 
 

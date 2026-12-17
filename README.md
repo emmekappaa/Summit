@@ -49,6 +49,23 @@ The climber carries a coiled rope on the pack and an ice axe. Past 45% of the
 day the ground steepens: he switches to the climbing pose, the axe comes up,
 and the rope comes out and hangs from his harness back down the route.
 
+## Settings
+
+Five, all on the watch:
+
+| setting | options |
+| --- | --- |
+| Jacket colour | twelve |
+| Rope colour | twelve, independent of the jacket |
+| Clock colour | twelve |
+| Left field | off, temperature, steps, heart rate, calories, distance, floors, battery |
+| Right field | the same list |
+
+![settings](docs/settings.png)
+
+The sun, the flag and the rock keep their own colours: only the three the
+wearer picked ever change.
+
 ## Working on it
 
 ```sh

@@ -1,5 +1,5 @@
 <settings>
-    <setting propertyKey="@Properties.themeColor" title="@Strings.ThemeColor">
+    <setting propertyKey="@Properties.jacketColour" title="@Strings.jacketColour">
         <settingConfig type="list">
             <listEntry value="0">@Strings.ColPeach</listEntry>
             <listEntry value="1">@Strings.ColCream</listEntry>
@@ -9,9 +9,66 @@
             <listEntry value="5">@Strings.ColLilac</listEntry>
             <listEntry value="6">@Strings.ColSand</listEntry>
             <listEntry value="7">@Strings.ColWhite</listEntry>
+            <listEntry value="8">@Strings.ColRed</listEntry>
+            <listEntry value="9">@Strings.ColMint</listEntry>
+            <listEntry value="10">@Strings.ColBlue</listEntry>
+            <listEntry value="11">@Strings.ColGold</listEntry>
         </settingConfig>
     </setting>
-    <setting propertyKey="@Properties.showSteps" title="@Strings.ShowSteps">
-        <settingConfig type="boolean"/>
+    <setting propertyKey="@Properties.ropeColour" title="@Strings.ropeColour">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.ColPeach</listEntry>
+            <listEntry value="1">@Strings.ColCream</listEntry>
+            <listEntry value="2">@Strings.ColSage</listEntry>
+            <listEntry value="3">@Strings.ColSky</listEntry>
+            <listEntry value="4">@Strings.ColRose</listEntry>
+            <listEntry value="5">@Strings.ColLilac</listEntry>
+            <listEntry value="6">@Strings.ColSand</listEntry>
+            <listEntry value="7">@Strings.ColWhite</listEntry>
+            <listEntry value="8">@Strings.ColRed</listEntry>
+            <listEntry value="9">@Strings.ColMint</listEntry>
+            <listEntry value="10">@Strings.ColBlue</listEntry>
+            <listEntry value="11">@Strings.ColGold</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.clockColour" title="@Strings.clockColour">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.ColPeach</listEntry>
+            <listEntry value="1">@Strings.ColCream</listEntry>
+            <listEntry value="2">@Strings.ColSage</listEntry>
+            <listEntry value="3">@Strings.ColSky</listEntry>
+            <listEntry value="4">@Strings.ColRose</listEntry>
+            <listEntry value="5">@Strings.ColLilac</listEntry>
+            <listEntry value="6">@Strings.ColSand</listEntry>
+            <listEntry value="7">@Strings.ColWhite</listEntry>
+            <listEntry value="8">@Strings.ColRed</listEntry>
+            <listEntry value="9">@Strings.ColMint</listEntry>
+            <listEntry value="10">@Strings.ColBlue</listEntry>
+            <listEntry value="11">@Strings.ColGold</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.fieldLeft" title="@Strings.fieldLeft">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.FldOff</listEntry>
+            <listEntry value="1">@Strings.FldTemperature</listEntry>
+            <listEntry value="2">@Strings.FldSteps</listEntry>
+            <listEntry value="3">@Strings.FldHeartrate</listEntry>
+            <listEntry value="4">@Strings.FldCalories</listEntry>
+            <listEntry value="5">@Strings.FldDistance</listEntry>
+            <listEntry value="6">@Strings.FldFloors</listEntry>
+            <listEntry value="7">@Strings.FldBattery</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.fieldRight" title="@Strings.fieldRight">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.FldOff</listEntry>
+            <listEntry value="1">@Strings.FldTemperature</listEntry>
+            <listEntry value="2">@Strings.FldSteps</listEntry>
+            <listEntry value="3">@Strings.FldHeartrate</listEntry>
+            <listEntry value="4">@Strings.FldCalories</listEntry>
+            <listEntry value="5">@Strings.FldDistance</listEntry>
+            <listEntry value="6">@Strings.FldFloors</listEntry>
+            <listEntry value="7">@Strings.FldBattery</listEntry>
+        </settingConfig>
     </setting>
 </settings>

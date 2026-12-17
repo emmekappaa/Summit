@@ -1,7 +1,10 @@
 <strings>
     <string id="AppName">Summit</string>
-    <string id="ThemeColor">Theme colour</string>
-    <string id="ShowSteps">Show steps</string>
+    <string id="jacketColour">Jacket colour</string>
+    <string id="ropeColour">Rope colour</string>
+    <string id="clockColour">Clock colour</string>
+    <string id="fieldLeft">Left field</string>
+    <string id="fieldRight">Right field</string>
     <string id="ColPeach">Peach</string>
     <string id="ColCream">Cream</string>
     <string id="ColSage">Sage</string>
@@ -10,4 +13,16 @@
     <string id="ColLilac">Lilac</string>
     <string id="ColSand">Sand</string>
     <string id="ColWhite">White</string>
+    <string id="ColRed">Red</string>
+    <string id="ColMint">Mint</string>
+    <string id="ColBlue">Blue</string>
+    <string id="ColGold">Gold</string>
+    <string id="FldOff">Off</string>
+    <string id="FldTemperature">Temperature</string>
+    <string id="FldSteps">Steps</string>
+    <string id="FldHeartrate">Heart rate</string>
+    <string id="FldCalories">Calories</string>
+    <string id="FldDistance">Distance</string>
+    <string id="FldFloors">Floors</string>
+    <string id="FldBattery">Battery</string>
 </strings>

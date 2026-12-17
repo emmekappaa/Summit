@@ -1,6 +1,9 @@
 <strings>
-    <string id="ThemeColor">Colore del tema</string>
-    <string id="ShowSteps">Mostra i passi</string>
+    <string id="jacketColour">Colore giacca</string>
+    <string id="ropeColour">Colore corda</string>
+    <string id="clockColour">Colore orario</string>
+    <string id="fieldLeft">Campo sinistro</string>
+    <string id="fieldRight">Campo destro</string>
     <string id="ColPeach">Pesca</string>
     <string id="ColCream">Crema</string>
     <string id="ColSage">Salvia</string>
@@ -9,4 +12,16 @@
     <string id="ColLilac">Lilla</string>
     <string id="ColSand">Sabbia</string>
     <string id="ColWhite">Bianco</string>
+    <string id="ColRed">Rosso</string>
+    <string id="ColMint">Menta</string>
+    <string id="ColBlue">Blu</string>
+    <string id="ColGold">Oro</string>
+    <string id="FldOff">Niente</string>
+    <string id="FldTemperature">Temperatura</string>
+    <string id="FldSteps">Passi</string>
+    <string id="FldHeartrate">Frequenza cardiaca</string>
+    <string id="FldCalories">Calorie</string>
+    <string id="FldDistance">Distanza</string>
+    <string id="FldFloors">Piani</string>
+    <string id="FldBattery">Batteria</string>
 </strings>

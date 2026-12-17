@@ -37,9 +37,8 @@ def rgb(c):
 
 
 def darken(c, f=0.55):
-    return ((int(((c >> 16) & 0xFF) * f) << 16)
-            | (int(((c >> 8) & 0xFF) * f) << 8)
-            | int((c & 0xFF) * f))
+    ch = [min(255, int(((c >> s) & 0xFF) * f)) for s in (16, 8, 0)]
+    return (ch[0] << 16) | (ch[1] << 8) | ch[2]
 
 
 class Grid:
@@ -97,33 +96,44 @@ def centred_text(d, g, glyphs, text, row, colour, shadow=None, tracking=1):
     return draw_text(d, g, glyphs, text, (g.cols - w) // 2, row, colour, shadow, tracking)
 
 
+# A rope does not hang as a clean curve: this rides on top of the sag.
+ROPE_WAVE = [0, 0, 1, 1, 1, 1, 0, 0, -1, -1, -1, -1]
+
+
 def draw_rope(d, g, profile, wx, wy, palette, run=16, sag=4.0):
-    """A sagging line from the climber's harness back down the route."""
+    """The rope from the climber's harness back down the route: a sagging
+    curve with a slow wave along it, lit every third cell so it reads as
+    twisted rather than as a drawn line."""
     ax = max(0, wx - run)
     ay = g.ridge(profile, ax) - 1
     steps = run * 3
     prev = None
     for i in range(steps + 1):
         t = i / steps
-        x = wx + (ax - wx) * t
+        x = wx + (ax - wx) * t + ROPE_WAVE[i % len(ROPE_WAVE)]
         y = wy + (ay - wy) * t + sag * math.sin(math.pi * t)
         cell = (int(round(x)), int(round(y)))
         if cell == prev:
             continue
         prev = cell
-        cellrect(d, g, palette[12], cell[0], cell[1], 1, 1)
+        cellrect(d, g, palette[13 if i % 3 == 0 else 12], cell[0], cell[1], 1, 1)
 
 
-def palette_of(theme):
+# Mirrors Palette.sprite(): 2 and 3 follow the jacket, 12 and 13 the rope.
+def palette_of(jacket, rope=0x4A7FD8):
     pal = list(artlib.PALETTE)
-    pal[2] = theme
-    pal[3] = darken(theme)
+    pal[2] = jacket
+    pal[3] = darken(jacket)
+    pal[12] = rope
+    pal[13] = darken(rope, 1.5)
     return pal
 
 
 def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
-           theme=THEME, frame=0):
+           theme=THEME, frame=0, jacket=None, rope=0x4A7FD8,
+           left="18*", right="7842"):
     g = Grid(size, size)
+    jacket = theme if jacket is None else jacket
     pal = PHASES[phase]
     img = Image.new("RGBA", (size, size), rgb(pal["sky"]))
     d = ImageDraw.Draw(img)
@@ -137,21 +147,22 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
 
     # Drawn before the mountain, so it rises out of the skyline and sets
     # behind it, and never crosses the digits.
-    body = artlib.load("moon.txt" if phase == "night" else "sun.txt")
-    bw, bh = artlib.size(body)
-    ay = 0.445 - 0.050 * (1.0 - (2.0 * progress - 1.0) ** 2)
-    draw_sprite(d, g, artlib.runs(body),
-                int((0.14 + 0.72 * progress) * g.cols) - bw // 2,
-                int(ay * g.rows) - bh // 2, palette_of(theme))
-
     far = artlib.load_profile("ridge_far.txt")
     main = artlib.load_profile("ridge_main.txt")
+    summit_x = min(main, key=lambda pt: pt[1])[0]
+
+    body = artlib.load("moon.txt" if phase == "night" else "sun.txt")
+    bw, bh = artlib.size(body)
+    ax = 0.14 + 0.72 * progress
+    ay = 0.445 - 0.050 * (1.0 - (2.0 * progress - 1.0) ** 2)
+    if abs(ax - summit_x) > 0.09:
+        draw_sprite(d, g, artlib.runs(body), int(ax * g.cols) - bw // 2,
+                    int(ay * g.rows) - bh // 2, palette_of(jacket, rope))
 
     for c in range(g.cols):
         r = g.ridge(far, c)
         cellrect(d, g, pal["far"], c, r, 1, g.rows - r)
 
-    summit_x = min(main, key=lambda pt: pt[1])[0]
     summit_col = int(summit_x * g.cols)
     summit_row = g.ridge(main, summit_col)
     for c in range(g.cols):
@@ -174,7 +185,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     cellrect(d, g, 0x0E1216, 0, floor_row, g.cols, g.rows - floor_row)
     cellrect(d, g, darken(pal["shade"], 0.7), 0, floor_row, g.cols, 1)
 
-    palette = palette_of(theme)
+    palette = palette_of(jacket, rope)
 
     # A summit cross, not a flag: the Matterhorn has one, and it keeps the
     # theme colour exclusive to the climber and the digits.
@@ -203,9 +214,11 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     centred_text(d, g, big, clock, int(g.rows * 0.17), theme, shadow)
 
     row = int(g.rows * 0.29)
-    draw_text(d, g, small, "18*C", int(g.cols * 0.20), row, TEXT_DIM)
-    w = text_width(small, "7842")
-    draw_text(d, g, small, "7842", int(g.cols * 0.80) - w, row, TEXT_DIM)
+    if left:
+        draw_text(d, g, small, left, int(g.cols * 0.20), row, TEXT_DIM)
+    if right:
+        w = text_width(small, right)
+        draw_text(d, g, small, right, int(g.cols * 0.80) - w, row, TEXT_DIM)
     centred_text(d, g, small, "85%", int(g.rows * 0.915), TEXT_DIM)
 
     mask = Image.new("L", (size, size), 0)

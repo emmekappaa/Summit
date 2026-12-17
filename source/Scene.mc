@@ -78,9 +78,12 @@ module Scene {
         var runs = night ? Art.MOON : Art.SUN;
         var w = night ? Art.MOON_W : Art.SUN_W;
         var h = night ? Art.MOON_H : Art.SUN_H;
+        var ax = 0.14 + 0.72 * progress;
+        // Hidden while it is behind the summit.
+        if (ax > SUMMIT_X - 0.09 && ax < SUMMIT_X + 0.09) { return; }
         var swing = 2.0 * progress - 1.0;
         var ay = 0.445 - 0.050 * (1.0 - swing * swing);
-        drawSprite(dc, runs, ((0.14 + 0.72 * progress) * cols).toNumber() - w / 2,
+        drawSprite(dc, runs, (ax * cols).toNumber() - w / 2,
                    (ay * rows).toNumber() - h / 2, palette);
     }
 
@@ -147,20 +150,24 @@ module Scene {
         }
     }
 
-    // Hangs from the harness back down the route, sagging on the way.
+    // A rope does not hang as a clean curve: this rides on top of the sag.
+    const ROPE_WAVE = [ 0, 0, 1, 1, 1, 1, 0, 0, -1, -1, -1, -1 ];
+
+    // Hangs from the harness back down the route, lit every third cell so it
+    // reads as twisted rather than as a drawn line.
     function drawRope(dc, wx, wy, palette) {
         var run = 16;
         var ax = wx - run;
         if (ax < 0) { ax = 0; }
         var ay = ridge(Art.RIDGE_MAIN, ax) - 1;
         var steps = run * 3;
-        dc.setColor(palette[12], Gfx.COLOR_TRANSPARENT);
         for (var i = 0; i <= steps; i += 1) {
             var t = i.toFloat() / steps;
             // 4 cells of sag, as a parabola: no Math.sin needed.
             var sag = 16.0 * t * (1.0 - t);
-            var x = (wx + (ax - wx) * t).toNumber();
+            var x = (wx + (ax - wx) * t).toNumber() + ROPE_WAVE[i % 12];
             var y = (wy + (ay - wy) * t + sag).toNumber();
+            dc.setColor(palette[(i % 3 == 0) ? 13 : 12], Gfx.COLOR_TRANSPARENT);
             dc.fillRectangle(px(x), py(y), cell, cell);
         }
     }

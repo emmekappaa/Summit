@@ -62,8 +62,9 @@ class SummitView extends Ui.WatchFace {
         var progress = st[:progress];
         var night = (st[:phase] == :night);
         var pal = Palette.phase(st[:phase]);
-        var theme = Palette.theme(setting("themeColor", 0));
-        var sprites = Palette.sprite(theme);
+        var clockColour = Palette.colour(setting("clockColour", 0), 0);
+        var sprites = Palette.sprite(Palette.colour(setting("jacketColour", 0), 0),
+                                     Palette.colour(setting("ropeColour", 10), 10));
 
         Scene.drawSky(dc, pal, night, mFrame);
         Scene.drawSunMoon(dc, night, progress, sprites);
@@ -75,16 +76,16 @@ class SummitView extends Ui.WatchFace {
         PixelText.centred(dc, small, dateLine(), (Scene.rows * 0.11).toNumber(),
                           Palette.TEXT);
         PixelText.centredShadowed(dc, PixelText.big(), clockLine(),
-                                  (Scene.rows * 0.17).toNumber(), theme,
-                                  Palette.darken(theme, 35, 100));
+                                  (Scene.rows * 0.17).toNumber(), clockColour,
+                                  Palette.darken(clockColour, 35, 100));
 
         var row = (Scene.rows * 0.29).toNumber();
-        var left = temperatureLine();
+        var left = field(setting("fieldLeft", 1));
         if (left != null) {
             PixelText.draw(dc, small, left, (Scene.cols * 0.20).toNumber(), row,
                            Palette.TEXT);
         }
-        var right = stepsLine();
+        var right = field(setting("fieldRight", 2));
         if (right != null) {
             var w = PixelText.width(small[0], small[1], right);
             PixelText.draw(dc, small, right, (Scene.cols * 0.80).toNumber() - w, row,
@@ -140,7 +141,37 @@ class SummitView extends Ui.WatchFace {
         return (now.day_of_week + " " + now.day.format("%d") + " " + now.month).toUpper();
     }
 
-    hidden function temperatureLine() {
+    // 0 off, 1 temperature, 2 steps, 3 heart rate, 4 calories,
+    // 5 distance, 6 floors climbed, 7 battery.
+    hidden function field(id) {
+        if (id == null || id == 0) { return null; }
+        if (id == 1) { return temperature(); }
+        if (id == 7) { return batteryLine(); }
+
+        var info = ActivityMonitor.getInfo();
+        if (info == null) { return null; }
+
+        if (id == 2 && info.steps != null) {
+            return info.steps.format("%d");
+        }
+        if (id == 3) { return heartRate(); }
+        if (id == 4 && info.calories != null) {
+            return info.calories.format("%d") + "C";
+        }
+        if (id == 5 && info.distance != null) {
+            var km = info.distance / 100000.0;
+            if (System.getDeviceSettings().distanceUnits != System.UNIT_METRIC) {
+                km = km * 0.621371;
+            }
+            return km.format("%.1f");
+        }
+        if (id == 6 && (info has :floorsClimbed) && info.floorsClimbed != null) {
+            return info.floorsClimbed.format("%d") + "F";
+        }
+        return null;
+    }
+
+    hidden function temperature() {
         if (!(Toybox has :Weather)) { return null; }
         var conditions = Toybox.Weather.getCurrentConditions();
         if (conditions == null || conditions.temperature == null) { return null; }
@@ -151,11 +182,14 @@ class SummitView extends Ui.WatchFace {
         return degrees.format("%d") + "*";
     }
 
-    hidden function stepsLine() {
-        if (!setting("showSteps", true)) { return null; }
-        var info = ActivityMonitor.getInfo();
-        if (info == null || info.steps == null) { return null; }
-        return info.steps.format("%d");
+    hidden function heartRate() {
+        if (!(ActivityMonitor has :getHeartRateHistory)) { return null; }
+        var sample = ActivityMonitor.getHeartRateHistory(1, true).next();
+        if (sample == null || sample.heartRate == null
+            || sample.heartRate == ActivityMonitor.INVALID_HR_SAMPLE) {
+            return null;
+        }
+        return sample.heartRate.format("%d");
     }
 
     hidden function batteryLine() {
