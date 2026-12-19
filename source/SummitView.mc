@@ -59,6 +59,7 @@ class SummitView extends Ui.WatchFace {
 
     function onExitSleep() {
         mLowPower = false;
+        mFrame = 0;          // the entrance plays again on every wrist raise
         Ui.requestUpdate();
     }
 
@@ -81,11 +82,27 @@ class SummitView extends Ui.WatchFace {
         }
 
         // In high power the system calls this once a second, which is the only
-        // window Garmin gives us to animate.
+        // window Garmin gives us to animate. Counted after drawing, so the
+        // first frame of a wrist raise is frame zero.
+        drawFull(dc, st);
         if (!mLowPower) {
             mFrame += 1;
         }
-        drawFull(dc, st);
+    }
+
+    // How far an element is into its entrance, 0 to 100. Quadratic ease-out:
+    // it arrives quickly and settles, rather than sliding at a constant speed.
+    //
+    // In low power there is no animation window at all — the face is drawn
+    // once a minute — so everything is already at rest.
+    hidden function ease(start, span) {
+        if (mLowPower) { return 100; }
+        var t = mFrame - start;
+        if (t <= 0) { return 0; }
+        if (t >= span) { return 100; }
+        var p = t * 100 / span;
+        var left = 100 - p;
+        return 100 - left * left / 100;
     }
 
     hidden function drawFull(dc, st) {
@@ -98,7 +115,7 @@ class SummitView extends Ui.WatchFace {
         }
         Scene.drawMountain(dc, pal);
         Scene.drawFlag(dc, mFrame, mSprites);
-        Scene.drawClimber(dc, progress, mSprites, mPartnerSprites, mPartner);
+        Scene.drawClimber(dc, progress, mSprites, mPartnerSprites, mPartner, mFrame);
         Scene.drawWeather(dc, pal, mSky, mFrame);
 
         // Stacked by font height: the rows cannot collide at any screen size.
@@ -107,22 +124,36 @@ class SummitView extends Ui.WatchFace {
         var clockRow = dateRow + Art.FONT_SMALL_H + 2;
         var row = clockRow + Art.FONT_BIG_H + 4;
 
-        PixelText.centred(dc, small, dateLine(), dateRow, Palette.TEXT);
-        PixelText.centredShadowed(dc, PixelText.BIG, clockLine(), clockRow,
+        // The date drops in from above, the clock rises from below, the two
+        // fields come in from their own edges and the battery fills last.
+        // Staggered rather than simultaneous: they read as arriving, not as
+        // one block sliding.
+        var dateIn = ease(0, 2);
+        var clockIn = ease(0, 3);
+        var fieldIn = ease(1, 3);
+
+        PixelText.centred(dc, small, dateLine(),
+                          dateRow - (Art.FONT_SMALL_H + 6) * (100 - dateIn) / 100,
+                          Palette.TEXT);
+        PixelText.centredShadowed(dc, PixelText.BIG, clockLine(),
+                                  clockRow + 10 * (100 - clockIn) / 100,
                                   mClockColour, Palette.scale(mClockColour, 35, 100));
+
+        var slide = 14 * (100 - fieldIn) / 100;
         var left = field(mFieldLeft);
         if (left != null) {
-            PixelText.draw(dc, small, left, (Scene.cols * 0.20).toNumber(), row,
+            PixelText.draw(dc, small, left, (Scene.cols * 0.20).toNumber() - slide, row,
                            Palette.TEXT);
         }
         var right = field(mFieldRight);
         if (right != null) {
             var w = PixelText.width(small[0], small[1], right);
-            PixelText.draw(dc, small, right, (Scene.cols * 0.80).toNumber() - w, row,
-                           Palette.TEXT);
+            PixelText.draw(dc, small, right, (Scene.cols * 0.80).toNumber() - w + slide,
+                           row, Palette.TEXT);
         }
-        PixelText.centred(dc, small, batteryLine(), (Scene.rows * 0.915).toNumber(),
-                          Palette.TEXT);
+
+        Scene.drawBattery(dc, (Scene.rows * 0.912).toNumber(),
+                          System.getSystemStats().battery.toNumber(), ease(1, 4));
     }
 
     // Reading the forecast every second would be wasted work: it changes on

@@ -20,7 +20,9 @@ module Scene {
     const SYNODIC = 2551443;
 
     const STARS = [ 8,6, 17,12, 26,4, 34,16, 43,9, 58,5,
-                    66,14, 74,7, 88,11, 94,20, 12,22, 50,18 ];
+                    66,14, 74,7, 88,11, 94,20, 12,22, 50,18,
+                    21,30, 39,27, 62,33, 81,24, 97,34, 3,15,
+                    71,20, 29,8, 54,26, 85,31 ];
 
     const SKY_STEPS = 4;
     // x, y as percentages of the grid, then 0 for the wide cloud, 1 the small.
@@ -120,10 +122,14 @@ module Scene {
 
         var closed = Sky.closedIn(sky);
 
+        // Each star runs its own four-step cycle: out, dim, bright, dim. On
+        // different offsets, so the sky shimmers instead of blinking in step.
         if (night && !closed) {
-            dc.setColor(Palette.STAR, Gfx.COLOR_TRANSPARENT);
             for (var j = 0; j < STARS.size(); j += 2) {
-                if ((frame + j / 2) % 3 == 0) { continue; }
+                var step = (frame + j) % 4;
+                if (step == 0) { continue; }
+                dc.setColor(step == 2 ? Palette.STAR : Palette.STAR_DIM,
+                            Gfx.COLOR_TRANSPARENT);
                 dc.fillRectangle(px(STARS[j] * cols / 100), py(STARS[j + 1] * rows / 100),
                                  cell, cell);
             }
@@ -381,7 +387,7 @@ module Scene {
                    mMain[summitCol] - Art.FLAG_0_H + 1, palette);
     }
 
-    function drawClimber(dc, progress, palette, second, withPartner) {
+    function drawClimber(dc, progress, palette, second, withPartner, frame) {
         var climbing = progress >= CLIMB_FROM;
         var col = climberCol(progress);
 
@@ -395,10 +401,43 @@ module Scene {
                      partner + 1, ridgeAt(partner) - 9, palette);
         }
 
-        var runs = climbing ? Art.CLIMBER_CLIMB : Art.CLIMBER_WALK;
-        var w = climbing ? Art.CLIMBER_CLIMB_W : Art.CLIMBER_WALK_W;
-        var h = climbing ? Art.CLIMBER_CLIMB_H : Art.CLIMBER_WALK_H;
-        drawSprite(dc, runs, col - w / 2, ridgeAt(col) - h + 1, palette);
+        // On the steep ground he swings the axe; on the approach he bobs with
+        // his stride. Frame zero is the resting pose, which is what the watch
+        // shows for the rest of the minute.
+        var beat = frame % 2;
+        var runs = Art.CLIMBER_WALK;
+        var w = Art.CLIMBER_WALK_W;
+        var h = Art.CLIMBER_WALK_H;
+        var lift = climbing ? 0 : beat;
+        if (climbing) {
+            runs = beat == 1 ? Art.CLIMBER_SWING : Art.CLIMBER_CLIMB;
+            w = Art.CLIMBER_CLIMB_W;
+            h = Art.CLIMBER_CLIMB_H;
+        }
+        drawSprite(dc, runs, col - w / 2, ridgeAt(col) - h + 1 - lift, palette);
+    }
+
+    // Battery as a bar rather than a number: it fills on every wrist raise,
+    // which is the only moment anybody is looking at it. `entered` is 0 to
+    // 100, so the fill animates in with everything else.
+    function drawBattery(dc, row, percent, entered) {
+        var w = cols / 5;
+        if (w < 8) { w = 8; }
+        var c0 = (cols - w) / 2;
+
+        dc.setColor(Palette.TEXT, Gfx.COLOR_TRANSPARENT);
+        dc.fillRectangle(px(c0), py(row), w * cell, cell);
+        dc.fillRectangle(px(c0), py(row + 3), w * cell, cell);
+        dc.fillRectangle(px(c0), py(row), cell, 4 * cell);
+        dc.fillRectangle(px(c0 + w - 1), py(row), cell, 4 * cell);
+        dc.fillRectangle(px(c0 + w), py(row + 1), cell, 2 * cell);
+
+        var span = (w - 2) * percent * entered / 10000;
+        if (span > 0) {
+            dc.setColor(percent <= 15 ? Palette.BATTERY_LOW : Palette.BATTERY,
+                        Gfx.COLOR_TRANSPARENT);
+            dc.fillRectangle(px(c0 + 1), py(row + 1), span * cell, 2 * cell);
+        }
     }
 
     // A rope does not hang as a clean curve: this rides on top of the sag.

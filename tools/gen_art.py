@@ -9,6 +9,7 @@ from artlib import ROOT
 SPRITES = [
     ("CLIMBER_WALK", "climber_walk.txt"),
     ("CLIMBER_CLIMB", "climber_climb.txt"),
+    ("CLIMBER_SWING", "climber_swing.txt"),
     ("FLAG_0", "flag_0.txt"),
     ("FLAG_1", "flag_1.txt"),
     ("FLAG_2", "flag_2.txt"),

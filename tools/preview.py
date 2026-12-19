@@ -24,15 +24,18 @@ GROUND = 0.885            # valley floor: the dark strip the data sits on
 
 # Muted alpine palettes, one per phase. The sky is a stepped gradient from
 # `sky[0]` at the top to `sky[1]` at the horizon.
+# The top of every sky is true black: on an AMOLED those pixels are off, so it
+# reads as depth rather than as a grey panel, and the mountain has something to
+# stand against. Only the horizon carries the hue of the hour.
 PHASES = {
-    "dawn":  dict(sky=(0x0E0818, 0x4A2438), cloud=0x7E4656,
-                  far=0x3A3348, lit=0x7A5560, shade=0x55415A, snow=0xF0D8D0),
-    "day":   dict(sky=(0x05101C, 0x1D3E4E), cloud=0x3A6878,
-                  far=0x2E4A52, lit=0x56807C, shade=0x3E5F63, snow=0xDCE8E4),
-    "dusk":  dict(sky=(0x0A0610, 0x44182C), cloud=0x72344A,
-                  far=0x32283E, lit=0x6E4650, shade=0x4A3348, snow=0xE8C8BC),
-    "night": dict(sky=(0x010308, 0x0D1420), cloud=0x243444,
-                  far=0x1A222E, lit=0x303E4E, shade=0x232E3C, snow=0x9FB0C4),
+    "dawn":  dict(sky=(0x000000, 0x3E1C2E), cloud=0x6B3A48,
+                  far=0x2A2436, lit=0x7A5560, shade=0x4A3850, snow=0xF0D8D0),
+    "day":   dict(sky=(0x000000, 0x16303E), cloud=0x2E5464,
+                  far=0x1E343C, lit=0x56807C, shade=0x3A585C, snow=0xDCE8E4),
+    "dusk":  dict(sky=(0x000000, 0x380F20), cloud=0x5E2A3C,
+                  far=0x241C2E, lit=0x6E4650, shade=0x422C40, snow=0xE8C8BC),
+    "night": dict(sky=(0x000000, 0x080E18), cloud=0x1A2838,
+                  far=0x121A24, lit=0x2C3A4A, shade=0x1E2836, snow=0x9FB0C4),
 }
 CLOUDS = [(0.06, 0.055, "a"), (0.62, 0.035, "b"), (0.30, 0.235, "b"), (0.72, 0.30, "a")]
 # A second deck, drawn on top of the first once the sky closes in.
@@ -48,7 +51,7 @@ FOG = [(-0.04, 0.60), (0.14, 0.64), (0.32, 0.61),
        (0.50, 0.65), (0.68, 0.62), (0.86, 0.66)]
 # Wisps above the bank, so its top edge is ragged rather than straight.
 WISPS = [(0.08, 0.56), (0.38, 0.57), (0.62, 0.55), (0.88, 0.58)]
-OVERCAST = 0x59636E       # the grey a clouded scene washes toward
+OVERCAST = 0x3C444C       # the grey a clouded scene washes toward
 RAIN = 0x7FA8C8
 SNOWFALL = 0xE8F0F4
 BOLT_COLOUR = 0xFFF4C0
@@ -61,7 +64,11 @@ PINES = [0.04, 0.10, 0.15, 0.21, 0.74, 0.79, 0.85, 0.91, 0.96]
 JACKET = 0xE89A5C         # peach, the default of twelve
 ROPE = 0x4A7FD8
 TEXT_DIM = 0x9AA6AE
-STARS = [8,6, 17,12, 26,4, 34,16, 43,9, 58,5, 66,14, 74,7, 88,11, 94,20, 12,22, 50,18]
+STARS = [8,6, 17,12, 26,4, 34,16, 43,9, 58,5, 66,14, 74,7, 88,11, 94,20, 12,22, 50,18,
+         21,30, 39,27, 62,33, 81,24, 97,34, 3,15, 71,20, 29,8, 54,26, 85,31]
+STAR_DIM = 0x5A6878
+BATTERY = 0xA8C8B4
+BATTERY_LOW = 0xE05A4A
 
 
 def rgb(c):
@@ -255,10 +262,40 @@ def palette_of(jacket, rope=0x4A7FD8):
     return pal
 
 
+def ease(frame, start, span):
+    """How far an element is into its entrance, 0 to 100. Quadratic ease-out:
+    it arrives quickly and settles. Mirrors SummitView.ease()."""
+    if frame is None:
+        return 100
+    t = frame - start
+    if t <= 0:
+        return 0
+    if t >= span:
+        return 100
+    left = 100 - t * 100 // span
+    return 100 - left * left // 100
+
+
+def draw_battery(d, g, row, percent, entered):
+    """A bar rather than a number: it fills on every wrist raise, which is the
+    only moment anybody is looking at it."""
+    w = max(8, g.cols // 5)
+    c0 = (g.cols - w) // 2
+    cellrect(d, g, TEXT_DIM, c0, row, w, 1)
+    cellrect(d, g, TEXT_DIM, c0, row + 3, w, 1)
+    cellrect(d, g, TEXT_DIM, c0, row, 1, 4)
+    cellrect(d, g, TEXT_DIM, c0 + w - 1, row, 1, 4)
+    cellrect(d, g, TEXT_DIM, c0 + w, row + 1, 1, 2)
+    span = (w - 2) * percent * entered // 10000
+    if span > 0:
+        cellrect(d, g, BATTERY_LOW if percent <= 15 else BATTERY,
+                 c0 + 1, row + 1, span, 2)
+
+
 def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
            height=None, shape="round", frame=0, jacket=JACKET, rope=ROPE,
            clock_colour=None, left="18*", right="7842", moon_days=None,
-           partner=False, sky="clear", detail=True):
+           partner=False, sky="clear", detail=True, entered=True):
     g = Grid(size, height or size)
     clock_colour = jacket if clock_colour is None else clock_colour
     if moon_days is None:
@@ -272,11 +309,14 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     draw_sky(d, g, pal)
 
     if phase == "night" and not closed:
+        # Each star runs its own four-step cycle: out, dim, bright, dim. On
+        # different offsets, so the sky shimmers instead of blinking in step.
         for i in range(0, len(STARS), 2):
-            # Out one frame in three, each on its own offset.
-            if (frame + i // 2) % 3 == 0:
+            step = (frame + i) % 4
+            if step == 0:
                 continue
-            cellrect(d, g, 0xC8D4E4, STARS[i] * g.cols // 100, STARS[i + 1] * g.rows // 100, 1, 1)
+            cellrect(d, g, 0xC8D4E4 if step == 2 else STAR_DIM,
+                     STARS[i] * g.cols // 100, STARS[i + 1] * g.rows // 100, 1, 1)
 
     # Drawn before the mountain, so it rises out of the skyline and sets
     # behind it, and never crosses the digits.
@@ -336,7 +376,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
         for x, y, w, _ in pine_runs:
             cellrect(d, g, 0x101A18, int(fx * g.cols) + x, base - ph + y, w, 1)
 
-    cellrect(d, g, 0x0E1216, 0, floor_row, g.cols, g.rows - floor_row)
+    cellrect(d, g, 0x000000, 0, floor_row, g.cols, g.rows - floor_row)
     cellrect(d, g, darken(pal["shade"], 0.7), 0, floor_row, g.cols, 1)
 
     palette = palette_of(jacket, rope)
@@ -353,8 +393,15 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
         cellrect(d, g, pal["cloud"], summit_col + 1 + x,
                  g.ridge(main, summit_col) - bh - 1 + y, w, 1)
 
-    climber = artlib.load("climber_climb.txt" if progress >= CLIMB_FROM
-                          else "climber_walk.txt")
+    # On the steep ground he swings the axe; on the approach he bobs with his
+    # stride. Frame zero is the resting pose.
+    beat = frame % 2
+    climbing = progress >= CLIMB_FROM
+    if climbing:
+        climber = artlib.load("climber_swing.txt" if beat else "climber_climb.txt")
+    else:
+        climber = artlib.load("climber_walk.txt")
+    lift = 0 if climbing else beat
     cw, ch = artlib.size(climber)
     fx = START_X + (summit_x - START_X - 0.05) * progress
     col = int(fx * g.cols)
@@ -374,7 +421,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
                   partner_col + 1, g.ridge(main, partner_col) - 9, palette)
 
     draw_sprite(d, g, artlib.runs(climber), col - cw // 2,
-                g.ridge(main, col) - ch + 1, palette)
+                g.ridge(main, col) - ch + 1 - lift, palette)
 
     draw_weather(d, g, pal, sky, frame)
 
@@ -386,14 +433,26 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     clock_row = date_row + artlib.font_height(small) + 2
     row = clock_row + artlib.font_height(big) + 4
 
-    centred_text(d, g, small, date, date_row, TEXT_DIM)
-    centred_text(d, g, big, clock, clock_row, clock_colour, shadow)
+    # The date drops in from above, the clock rises from below, the fields come
+    # in from their own edges and the battery fills last. Staggered, so they
+    # read as arriving rather than as one block sliding.
+    f = None if entered else frame
+    date_in = ease(f, 0, 2)
+    clock_in = ease(f, 0, 3)
+    field_in = ease(f, 1, 3)
+
+    centred_text(d, g, small, date,
+                 date_row - (artlib.font_height(small) + 6) * (100 - date_in) // 100,
+                 TEXT_DIM)
+    centred_text(d, g, big, clock, clock_row + 10 * (100 - clock_in) // 100,
+                 clock_colour, shadow)
+    slide = 14 * (100 - field_in) // 100
     if left:
-        draw_text(d, g, small, left, int(g.cols * 0.20), row, TEXT_DIM)
+        draw_text(d, g, small, left, int(g.cols * 0.20) - slide, row, TEXT_DIM)
     if right:
         w = text_width(small, right)
-        draw_text(d, g, small, right, int(g.cols * 0.80) - w, row, TEXT_DIM)
-    centred_text(d, g, small, "85%", int(g.rows * 0.915), TEXT_DIM)
+        draw_text(d, g, small, right, int(g.cols * 0.80) - w + slide, row, TEXT_DIM)
+    draw_battery(d, g, int(g.rows * 0.912), 85, ease(f, 1, 4))
 
     if shape != "round":
         return img

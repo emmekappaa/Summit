@@ -2,22 +2,29 @@ module Palette {
 
     // Per phase: sky top, sky horizon, cloud, far range, sunlit rock,
     // shaded rock, snow.
-    const DAWN  = [ 0x0E0818, 0x4A2438, 0x7E4656, 0x3A3348, 0x7A5560, 0x55415A, 0xF0D8D0 ];
-    const DAY   = [ 0x05101C, 0x1D3E4E, 0x3A6878, 0x2E4A52, 0x56807C, 0x3E5F63, 0xDCE8E4 ];
-    const DUSK  = [ 0x0A0610, 0x44182C, 0x72344A, 0x32283E, 0x6E4650, 0x4A3348, 0xE8C8BC ];
-    const NIGHT = [ 0x010308, 0x0D1420, 0x243444, 0x1A222E, 0x303E4E, 0x232E3C, 0x9FB0C4 ];
+    // The top of every sky is true black. On an AMOLED those pixels are off:
+    // it reads as depth rather than as a grey panel, and the mountain has
+    // something to stand against. Only the horizon carries the hue that says
+    // which part of the day this is.
+    const DAWN  = [ 0x000000, 0x3E1C2E, 0x6B3A48, 0x2A2436, 0x7A5560, 0x4A3850, 0xF0D8D0 ];
+    const DAY   = [ 0x000000, 0x16303E, 0x2E5464, 0x1E343C, 0x56807C, 0x3A585C, 0xDCE8E4 ];
+    const DUSK  = [ 0x000000, 0x380F20, 0x5E2A3C, 0x241C2E, 0x6E4650, 0x422C40, 0xE8C8BC ];
+    const NIGHT = [ 0x000000, 0x080E18, 0x1A2838, 0x121A24, 0x2C3A4A, 0x1E2836, 0x9FB0C4 ];
 
     const PINE  = 0x101A18;
 
     // Weather: the grey everything washes toward under cloud, and the two
     // colours precipitation falls in.
-    const OVERCAST = 0x59636E;
+    const OVERCAST = 0x3C444C;
     const RAIN = 0x7FA8C8;
     const SNOWFALL = 0xE8F0F4;
     const BOLT = 0xFFF4C0;
 
     const STAR  = 0xC8D4E4;
-    const FLOOR = 0x0E1216;
+    const STAR_DIM = 0x5A6878;
+    const BATTERY = 0xA8C8B4;
+    const BATTERY_LOW = 0xE05A4A;
+    const FLOOR = 0x000000;
     const TEXT  = 0x9AA6AE;
 
     // Shared by every colour setting: jacket, rope and clock.
