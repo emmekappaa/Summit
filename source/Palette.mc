@@ -9,6 +9,13 @@ module Palette {
 
     const PINE  = 0x101A18;
 
+    // Weather: the grey everything washes toward under cloud, and the two
+    // colours precipitation falls in.
+    const OVERCAST = 0x59636E;
+    const RAIN = 0x7FA8C8;
+    const SNOWFALL = 0xE8F0F4;
+    const BOLT = 0xFFF4C0;
+
     const STAR  = 0xC8D4E4;
     const FLOOR = 0x0E1216;
     const TEXT  = 0x9AA6AE;
@@ -32,6 +39,23 @@ module Palette {
             return COLOURS[fallback];
         }
         return COLOURS[index];
+    }
+
+    // Cloud flattens a scene: less colour, and less contrast between lit and
+    // shaded rock.
+    //
+    // The sky takes the full wash; the mountain takes a third of it and is
+    // then darkened. Washing both by the same amount sends them to the same
+    // grey, and on the devices that draw the face without its shading mask
+    // the whole silhouette disappears into the sky.
+    function damp(pal, percent) {
+        var out = new [pal.size()];
+        for (var i = 0; i < pal.size(); i += 1) {
+            var rock = (i >= 3);
+            var c = mix(pal[i], OVERCAST, rock ? percent / 3 : percent, 100);
+            out[i] = rock ? scale(c, 100 - percent / 3, 100) : c;
+        }
+        return out;
     }
 
     function mix(a, b, numerator, denominator) {

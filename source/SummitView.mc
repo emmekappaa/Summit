@@ -19,6 +19,14 @@ class SummitView extends Ui.WatchFace {
     hidden var mPartner = false;
     hidden var mFieldLeft = 1;
     hidden var mFieldRight = 2;
+    hidden var mWeatherOn = true;
+
+    // The forecast is re-read once a minute, and the damped palette rebuilt
+    // only when the sky or the time of day actually changes.
+    hidden var mSky = :clear;
+    hidden var mSkyMinute = -1;
+    hidden var mPhase = null;
+    hidden var mPal = null;
 
     function initialize() {
         WatchFace.initialize();
@@ -38,6 +46,8 @@ class SummitView extends Ui.WatchFace {
         mPartner = setting("ropePartner", false);
         mFieldLeft = setting("fieldLeft", 1);
         mFieldRight = setting("fieldRight", 2);
+        mWeatherOn = setting("weatherEffects", true);
+        mSkyMinute = -1;
     }
 
     function onLayout(dc) {
@@ -81,12 +91,15 @@ class SummitView extends Ui.WatchFace {
     hidden function drawFull(dc, st) {
         var progress = st[:progress];
         var night = (st[:phase] == :night);
-        var pal = Palette.phase(st[:phase]);
-        Scene.drawSky(dc, pal, night, mFrame);
-        Scene.drawSunMoon(dc, night, progress, mSprites);
+        var pal = palette(st[:phase]);
+        Scene.drawSky(dc, pal, night, mFrame, mSky);
+        if (!Sky.closedIn(mSky)) {
+            Scene.drawSunMoon(dc, night, progress, mSprites);
+        }
         Scene.drawMountain(dc, pal);
         Scene.drawFlag(dc, mFrame, mSprites);
         Scene.drawClimber(dc, progress, mSprites, mPartnerSprites, mPartner);
+        Scene.drawWeather(dc, pal, mSky, mFrame);
 
         // Stacked by font height: the rows cannot collide at any screen size.
         var small = PixelText.SMALL;
@@ -110,6 +123,24 @@ class SummitView extends Ui.WatchFace {
         }
         PixelText.centred(dc, small, batteryLine(), (Scene.rows * 0.915).toNumber(),
                           Palette.TEXT);
+    }
+
+    // Reading the forecast every second would be wasted work: it changes on
+    // the order of an hour. Once a minute, and the palette with it.
+    hidden function palette(phase) {
+        var minute = System.getClockTime().min;
+        if (minute != mSkyMinute) {
+            mSkyMinute = minute;
+            mSky = mWeatherOn ? Sky.current() : :clear;
+            mPhase = null;
+        }
+        if (phase != mPhase || mPal == null) {
+            mPhase = phase;
+            var base = Palette.phase(phase);
+            var wash = Sky.damping(mSky);
+            mPal = (wash == 0) ? base : Palette.damp(base, wash);
+        }
+        return mPal;
     }
 
     // AMOLED always-on. Two rules: at most ~10% of pixels lit, and nothing lit

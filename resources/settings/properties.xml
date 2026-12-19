@@ -5,4 +5,5 @@
     <property id="ropePartner" type="boolean">false</property>
     <property id="fieldLeft" type="number">1</property>
     <property id="fieldRight" type="number">2</property>
+    <property id="weatherEffects" type="boolean">true</property>
 </properties>

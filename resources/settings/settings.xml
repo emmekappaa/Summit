@@ -74,4 +74,7 @@
             <listEntry value="7">@Strings.FldBattery</listEntry>
         </settingConfig>
     </setting>
+    <setting propertyKey="@Properties.weatherEffects" title="@Strings.weatherEffects">
+        <settingConfig type="boolean"/>
+    </setting>
 </settings>

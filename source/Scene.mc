@@ -27,6 +27,24 @@ module Scene {
     const CLOUDS = [ 6,5,0, 62,3,1, 30,23,1, 72,30,0 ];
     const PINES = [ 4, 10, 15, 21, 74, 79, 85, 91, 96 ];
 
+    // A second cloud deck, drawn on top of CLOUDS once the sky closes in.
+    const DECK = [ 18,9,1, 46,16,0, 78,6,1, 2,21,0, 60,27,1, 34,33,0 ];
+
+    // Where precipitation falls, x and y as percentages of the grid. Scattered
+    // by hand: an even lattice reads as a grid, and a random one costs a
+    // generator we would have to seed identically on every update.
+    const DROPS = [ 4,3, 13,27, 21,11, 29,41, 37,19, 45,52, 53,7, 61,34,
+                    69,23, 77,46, 85,14, 93,31, 9,58, 41,66, 73,61, 25,74,
+                    57,80, 89,70 ];
+
+    // A cloud bank sitting on the lower face, x and y as percentages.
+    const FOG = [ -4,60, 14,64, 32,61, 50,65, 68,62, 86,66 ];
+    // Wisps above the bank, so its top edge is ragged rather than straight.
+    const WISPS = [ 8,56, 38,57, 62,55, 88,58 ];
+
+    // Horizontal offsets of a lightning bolt, one per step down the screen.
+    const BOLT = [ 0, 1, 1, 0, 2, 2, 1, 1, 3 ];
+
     var cell = 3;
     var cols = 128;
     var rows = 128;
@@ -92,7 +110,7 @@ module Scene {
 
     // A stepped gradient with dithered boundaries: a flat fill reads as empty,
     // and a smooth gradient is not what pixel art looks like.
-    function drawSky(dc, pal, night, frame) {
+    function drawSky(dc, pal, night, frame, sky) {
         var band = rows / SKY_STEPS + 1;
         var i;
         for (i = 0; i < SKY_STEPS; i += 1) {
@@ -100,7 +118,9 @@ module Scene {
         }
         ditherSky(dc, pal, band);
 
-        if (night) {
+        var closed = Sky.closedIn(sky);
+
+        if (night && !closed) {
             dc.setColor(Palette.STAR, Gfx.COLOR_TRANSPARENT);
             for (var j = 0; j < STARS.size(); j += 2) {
                 if ((frame + j / 2) % 3 == 0) { continue; }
@@ -109,9 +129,88 @@ module Scene {
             }
         }
 
-        for (var n = 0; n < CLOUDS.size(); n += 3) {
+        // A clear sky gets a couple of clouds, a closed one gets both decks.
+        var shown = (sky == :clear) ? 6 : CLOUDS.size();
+        for (var n = 0; n < shown; n += 3) {
             var runs = (CLOUDS[n + 2] == 0) ? Art.CLOUD_A : Art.CLOUD_B;
             drawShape(dc, runs, CLOUDS[n] * cols / 100, CLOUDS[n + 1] * rows / 100, pal[2]);
+        }
+        if (closed) {
+            for (var d = 0; d < DECK.size(); d += 3) {
+                var deck = (DECK[d + 2] == 0) ? Art.CLOUD_A : Art.CLOUD_B;
+                drawShape(dc, deck, DECK[d] * cols / 100, DECK[d + 1] * rows / 100,
+                          Palette.scale(pal[2], 118, 100));
+            }
+        }
+    }
+
+    // Weather, drawn last so it falls in front of the mountain and the
+    // climber. Flakes drift, drops streak; sleet alternates between the two.
+    // Everything is positioned from the frame counter, so it only moves while
+    // the watch is awake and sits still the rest of the time.
+    function drawWeather(dc, pal, sky, frame) {
+        if (sky == :fog) {
+            drawFog(dc, pal);
+            return;
+        }
+        if (sky == :rain || sky == :storm) {
+            drawDrops(dc, frame, 13, false);
+            drawDrops(dc, frame + 37, 13, false);
+            if (sky == :storm) {
+                drawDrops(dc, frame + 74, 13, false);
+                drawBolt(dc, frame);
+            }
+            return;
+        }
+        if (sky == :snow) {
+            drawDrops(dc, frame, 4, true);
+            drawDrops(dc, frame + 37, 5, true);
+            return;
+        }
+        if (sky == :sleet) {
+            drawDrops(dc, frame, 8, true);
+            drawDrops(dc, frame + 50, 11, false);
+        }
+    }
+
+    // Snow falls as single drifting cells, rain as three-cell streaks.
+    function drawDrops(dc, frame, speed, flakes) {
+        dc.setColor(flakes ? Palette.SNOWFALL : Palette.RAIN, Gfx.COLOR_TRANSPARENT);
+        var h = flakes ? cell : cell * 3;
+        for (var i = 0; i < DROPS.size(); i += 2) {
+            var x = DROPS[i] * cols / 100;
+            if (flakes) { x += ((frame + i) % 3) - 1; }
+            var y = ((DROPS[i + 1] + frame * speed) % 100) * rows / 100;
+            dc.fillRectangle(px(x), py(y), cell, h);
+        }
+    }
+
+    // Cloud sitting on the face: the wide cloud sprite repeated across the
+    // lower mountain, with smaller ones scattered above so the bank has a
+    // ragged top rather than a straight edge. There is no alpha here to fade
+    // one out with.
+    function drawFog(dc, pal) {
+        var colour = Palette.scale(pal[2], 135, 100);
+        for (var i = 0; i < FOG.size(); i += 2) {
+            drawShape(dc, Art.CLOUD_A, FOG[i] * cols / 100, FOG[i + 1] * rows / 100,
+                      colour);
+        }
+        for (var w = 0; w < WISPS.size(); w += 2) {
+            drawShape(dc, Art.CLOUD_B, WISPS[w] * cols / 100, WISPS[w + 1] * rows / 100,
+                      colour);
+        }
+    }
+
+    // Only while the watch is awake: frame 0 is the resting state, and a bolt
+    // frozen on screen for a minute would read as part of the mountain.
+    function drawBolt(dc, frame) {
+        if (frame == 0 || frame % 7 != 0) { return; }
+        var col = summitCol - 16;
+        // Below the clock and above the ridge: the only clear strip of sky.
+        var row = (0.30 * rows).toNumber();
+        dc.setColor(Palette.BOLT, Gfx.COLOR_TRANSPARENT);
+        for (var i = 0; i < BOLT.size(); i += 1) {
+            dc.fillRectangle(px(col + BOLT[i]), py(row + i * 2), cell, cell * 2);
         }
     }
 

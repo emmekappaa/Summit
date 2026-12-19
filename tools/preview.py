@@ -35,6 +35,28 @@ PHASES = {
                   far=0x1A222E, lit=0x303E4E, shade=0x232E3C, snow=0x9FB0C4),
 }
 CLOUDS = [(0.06, 0.055, "a"), (0.62, 0.035, "b"), (0.30, 0.235, "b"), (0.72, 0.30, "a")]
+# A second deck, drawn on top of the first once the sky closes in.
+DECK = [(0.18, 0.09, "b"), (0.46, 0.16, "a"), (0.78, 0.06, "b"),
+        (0.02, 0.21, "a"), (0.60, 0.27, "b"), (0.34, 0.33, "a")]
+# Where precipitation falls, x and y as percentages of the grid.
+DROPS = [4,3, 13,27, 21,11, 29,41, 37,19, 45,52, 53,7, 61,34,
+         69,23, 77,46, 85,14, 93,31, 9,58, 41,66, 73,61, 25,74,
+         57,80, 89,70]
+BOLT = [0, 1, 1, 0, 2, 2, 1, 1, 3]
+# A cloud bank sitting on the lower face.
+FOG = [(-0.04, 0.60), (0.14, 0.64), (0.32, 0.61),
+       (0.50, 0.65), (0.68, 0.62), (0.86, 0.66)]
+# Wisps above the bank, so its top edge is ragged rather than straight.
+WISPS = [(0.08, 0.56), (0.38, 0.57), (0.62, 0.55), (0.88, 0.58)]
+OVERCAST = 0x59636E       # the grey a clouded scene washes toward
+RAIN = 0x7FA8C8
+SNOWFALL = 0xE8F0F4
+BOLT_COLOUR = 0xFFF4C0
+# How far each sky washes the phase palette toward grey, in percent.
+DAMPING = {"clear": 0, "cloudy": 10, "overcast": 28, "snow": 30,
+           "sleet": 38, "fog": 45, "rain": 45, "storm": 55}
+# Skies thick enough to hide the sun, the moon and the stars.
+CLOSED_IN = {"overcast", "rain", "snow", "sleet", "storm", "fog"}
 PINES = [0.04, 0.10, 0.15, 0.21, 0.74, 0.79, 0.85, 0.91, 0.96]
 JACKET = 0xE89A5C         # peach, the default of twelve
 ROPE = 0x4A7FD8
@@ -140,14 +162,71 @@ def draw_sky(d, g, pal):
             cellrect(d, g, tones[i - 1], c, r, 1, 1)
 
 
-def draw_clouds(d, g, pal, which):
-    colour = pal["cloud"]
-    for fx, fy, kind in CLOUDS:
-        if kind != which:
-            continue
+def draw_clouds(d, g, colour, clouds):
+    for fx, fy, kind in clouds:
         rows = artlib.load("cloud_%s.txt" % kind)
         for x, y, w, _ in artlib.runs(rows):
             cellrect(d, g, colour, int(fx * g.cols) + x, int(fy * g.rows) + y, w, 1)
+
+
+def damp_phase(pal, percent):
+    """Cloud flattens a scene: less colour, and less contrast between lit and
+    shaded rock. The sky takes the full wash, the mountain a third of it and a
+    darkening on top: washing both the same sends them to the same grey, and
+    the silhouette vanishes. Mirrors Palette.damp()."""
+    if percent == 0:
+        return pal
+    t = percent / 100.0
+    out = dict(pal)
+    out["sky"] = tuple(lerp_colour(c, OVERCAST, t) for c in pal["sky"])
+    out["cloud"] = lerp_colour(pal["cloud"], OVERCAST, t)
+    for key in ("far", "lit", "shade", "snow"):
+        out[key] = darken(lerp_colour(pal[key], OVERCAST, (percent // 3) / 100.0),
+                          (100 - percent // 3) / 100.0)
+    return out
+
+
+def draw_drops(d, g, frame, speed, flakes):
+    """Snow falls as single drifting cells, rain as two-cell streaks."""
+    colour = SNOWFALL if flakes else RAIN
+    h = 1 if flakes else 3
+    for i in range(0, len(DROPS), 2):
+        x = DROPS[i] * g.cols // 100
+        if flakes:
+            x += ((frame + i) % 3) - 1
+        y = ((DROPS[i + 1] + frame * speed) % 100) * g.rows // 100
+        cellrect(d, g, colour, x, y, 1, h)
+
+
+def draw_fog(d, g, pal):
+    """Cloud sitting on the face: the wide cloud sprite repeated across the
+    lower mountain, with a dithered row above it so the bank does not end in
+    a hard line."""
+    colour = darken(pal["cloud"], 1.35)
+    draw_clouds(d, g, colour, [(fx, fy, "a") for fx, fy in FOG])
+    draw_clouds(d, g, colour, [(fx, fy, "b") for fx, fy in WISPS])
+
+
+def draw_weather(d, g, pal, sky, frame):
+    """Drawn last, so it falls in front of the mountain and the climber."""
+    if sky == "fog":
+        draw_fog(d, g, pal)
+    elif sky in ("rain", "storm"):
+        draw_drops(d, g, frame, 13, False)
+        draw_drops(d, g, frame + 37, 13, False)
+        if sky == "storm":
+            draw_drops(d, g, frame + 74, 13, False)
+            if frame and frame % 7 == 0:
+                col = int(0.5235 * g.cols) - 16
+                row = int(0.30 * g.rows)
+                for i, dx in enumerate(BOLT):
+                    cellrect(d, g, BOLT_COLOUR, col + dx, row + i * 2, 1, 2)
+    elif sky == "snow":
+        draw_drops(d, g, frame, 4, True)
+        draw_drops(d, g, frame + 37, 5, True)
+    elif sky == "sleet":
+        draw_drops(d, g, frame, 8, True)
+        draw_drops(d, g, frame + 50, 11, False)
 
 
 def draw_rope(d, g, wx, wy, ax, ay, palette, sag=4.0):
@@ -179,19 +258,20 @@ def palette_of(jacket, rope=0x4A7FD8):
 def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
            height=None, shape="round", frame=0, jacket=JACKET, rope=ROPE,
            clock_colour=None, left="18*", right="7842", moon_days=None,
-           partner=False):
+           partner=False, sky="clear", detail=True):
     g = Grid(size, height or size)
     clock_colour = jacket if clock_colour is None else clock_colour
     if moon_days is None:
         ref = datetime.datetime(2000, 1, 6, 18, 14, tzinfo=datetime.timezone.utc)
         moon_days = (datetime.datetime.now(datetime.timezone.utc) - ref).days
-    pal = PHASES[phase]
+    pal = damp_phase(PHASES[phase], DAMPING[sky])
+    closed = sky in CLOSED_IN
     h = height or size
     img = Image.new("RGBA", (size, h), rgb(pal["sky"][0]))
     d = ImageDraw.Draw(img)
     draw_sky(d, g, pal)
 
-    if phase == "night":
+    if phase == "night" and not closed:
         for i in range(0, len(STARS), 2):
             # Out one frame in three, each on its own offset.
             if (frame + i // 2) % 3 == 0:
@@ -200,8 +280,9 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
 
     # Drawn before the mountain, so it rises out of the skyline and sets
     # behind it, and never crosses the digits.
-    draw_clouds(d, g, pal, "a")
-    draw_clouds(d, g, pal, "b")
+    draw_clouds(d, g, pal["cloud"], CLOUDS if sky != "clear" else CLOUDS[:2])
+    if closed:
+        draw_clouds(d, g, darken(pal["cloud"], 1.18), DECK)
 
     far = artlib.load_profile("ridge_far.txt")
     main = artlib.load_profile("ridge_main.txt")
@@ -209,7 +290,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
 
     ax = 0.14 + 0.72 * progress
     ay = 0.445 - 0.050 * (1.0 - (2.0 * progress - 1.0) ** 2)
-    if abs(ax - summit_x) > 0.09:
+    if abs(ax - summit_x) > 0.09 and not closed:
         if phase == "night":
             shape, mirrored = artlib.moon_phase(moon_days)
             body = artlib.load(artlib.MOON_SHAPES[shape]) if shape is not None else None
@@ -235,8 +316,9 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
         # One lit cell along the ridge line: the sun catching the edge.
         cellrect(d, g, pal["snow"], c, r, 1, 1)
 
-    # Sunlit rock first, then snow and ice over it.
-    for char, colour in (("L", pal["lit"]), ("W", pal["snow"])):
+    # Sunlit rock first, then snow and ice over it. Devices with a tight
+    # budget get the silhouette without it: the `(:lite)` build.
+    for char, colour in (("L", pal["lit"]), ("W", pal["snow"])) if detail else ():
         mask, mw, mh = artlib.load_mask("face_mask.txt", char)
         for mx, my, mrun in mask:
             c0 = mx * g.cols // mw
@@ -294,6 +376,8 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     draw_sprite(d, g, artlib.runs(climber), col - cw // 2,
                 g.ridge(main, col) - ch + 1, palette)
 
+    draw_weather(d, g, pal, sky, frame)
+
     big = artlib.load_font("font_big.txt")
     small = artlib.load_font("font_small.txt")
     shadow = darken(clock_colour, 0.35)
@@ -329,19 +413,55 @@ SHOTS = [
 ]
 
 
-def animate(size, phase, progress, clock, date, frames=9):
+def animate(size, phase, progress, clock, date, frames=9, sky="clear", detail=True):
     """A GIF of what the face does in the seconds after a wrist raise."""
-    return [render(size, phase, progress, clock, date, frame=f) for f in range(frames)]
+    return [render(size, phase, progress, clock, date, frame=f, sky=sky,
+                   detail=detail) for f in range(frames)]
+
+
+# One per state the forecast can put the scene in.
+WEATHER_SHOTS = [
+    ("clear", "day", 0.55), ("cloudy", "day", 0.55), ("overcast", "day", 0.55),
+    ("fog", "day", 0.40), ("rain", "day", 0.55), ("sleet", "dusk", 0.88),
+    ("snow", "day", 0.30), ("storm", "dusk", 0.90),
+]
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--size", type=int, default=390)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--lite", action="store_true",
+                    help="render as the (:lite) devices do, without the shading mask")
+    ap.add_argument("--weather", action="store_true",
+                    help="render one still and one GIF per weather state")
     args = ap.parse_args()
 
     outdir = ROOT / "preview" if args.out is None else pathlib.Path(args.out)
     outdir.mkdir(parents=True, exist_ok=True)
+
+    if args.weather:
+        tiles = []
+        for sky, phase, p in WEATHER_SHOTS:
+            img = render(args.size, phase, p, "14:30", "TUE 16 DEC", sky=sky,
+                         detail=not args.lite)
+            img.save(outdir / ("weather-%s-%d.png" % (sky, args.size)))
+            tiles.append(img)
+            gif = animate(args.size, phase, p, "14:30", "TUE 16 DEC", sky=sky,
+                          detail=not args.lite)
+            gif[0].convert("P").save(outdir / ("weather-%s-%d.gif" % (sky, args.size)),
+                                     save_all=True,
+                                     append_images=[f.convert("P") for f in gif[1:]],
+                                     duration=450, loop=0)
+        cols = 4
+        rows = -(-len(tiles) // cols)
+        sheet = Image.new("RGBA", (args.size * cols, args.size * rows), (18, 18, 18, 255))
+        for i, t in enumerate(tiles):
+            sheet.paste(t, ((i % cols) * args.size, (i // cols) * args.size))
+        path = outdir / ("weather-contact-%d.png" % args.size)
+        sheet.save(path)
+        print("wrote", path)
+        return
 
     frames = []
     for name, phase, p, clock, date in SHOTS:
