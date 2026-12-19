@@ -296,6 +296,17 @@ module Scene {
         fill(dc, Palette.scale(pal[3], 7, 10), 0, floor, cols, 1);
     }
 
+    // How often the face redraws while the watch is awake. A watch face may
+    // run a timer in high power and the system raises the onUpdate rate to
+    // match, so the wrist-raise window can be genuinely animated instead of
+    // stepping once a second.
+    //
+    // The lite devices stay at one frame a second. They are the ones that were
+    // already close to the watchdog drawing this scene once, and ten times a
+    // second is not a risk worth taking there.
+    (:detail) function animHz() { return 10; }
+    (:lite)   function animHz() { return 1; }
+
     // The shading mask is the single most expensive thing on screen. Devices
     // with a tight budget get the mountain without it: same silhouette, same
     // lit ridge, no couloirs. Chosen by annotation in monkey.jungle.
