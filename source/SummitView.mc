@@ -90,19 +90,22 @@ class SummitView extends Ui.WatchFace {
         }
     }
 
-    // How far an element is into its entrance, 0 to 100. Quadratic ease-out:
-    // it arrives quickly and settles, rather than sliding at a constant speed.
+    // Whether an element has appeared yet. The wrist raise gives ten seconds
+    // at one frame a second, so anything that travels across the screen eats
+    // several of them and reads as sluggish. Elements simply appear instead,
+    // one frame apart, and the whole thing is done in two.
     //
     // In low power there is no animation window at all — the face is drawn
-    // once a minute — so everything is already at rest.
-    hidden function ease(start, span) {
-        if (mLowPower) { return 100; }
-        var t = mFrame - start;
-        if (t <= 0) { return 0; }
-        if (t >= span) { return 100; }
-        var p = t * 100 / span;
-        var left = 100 - p;
-        return 100 - left * left / 100;
+    // once a minute — so everything is already there.
+    hidden function shown(at) {
+        return mLowPower || mFrame >= at;
+    }
+
+    // How far the battery has filled, 0 to 100. Two frames, so it reaches the
+    // real level almost at once rather than creeping up.
+    hidden function charged() {
+        if (mLowPower || mFrame >= 2) { return 100; }
+        return mFrame * 50;
     }
 
     hidden function drawFull(dc, st) {
@@ -124,36 +127,35 @@ class SummitView extends Ui.WatchFace {
         var clockRow = dateRow + Art.FONT_SMALL_H + 2;
         var row = clockRow + Art.FONT_BIG_H + 4;
 
-        // The date drops in from above, the clock rises from below, the two
-        // fields come in from their own edges and the battery fills last.
-        // Staggered rather than simultaneous: they read as arriving, not as
-        // one block sliding.
-        var dateIn = ease(0, 2);
-        var clockIn = ease(0, 3);
-        var fieldIn = ease(1, 3);
-
-        PixelText.centred(dc, small, dateLine(),
-                          dateRow - (Art.FONT_SMALL_H + 6) * (100 - dateIn) / 100,
-                          Palette.TEXT);
-        PixelText.centredShadowed(dc, PixelText.BIG, clockLine(),
-                                  clockRow + 10 * (100 - clockIn) / 100,
+        // The clock is there from the first frame; the date and the fields
+        // follow one frame later, so the face assembles rather than snapping
+        // into place all at once.
+        PixelText.centredShadowed(dc, PixelText.BIG, clockLine(), clockRow,
                                   mClockColour, Palette.scale(mClockColour, 35, 100));
-
-        var slide = 14 * (100 - fieldIn) / 100;
-        var left = field(mFieldLeft);
-        if (left != null) {
-            PixelText.draw(dc, small, left, (Scene.cols * 0.20).toNumber() - slide, row,
-                           Palette.TEXT);
+        if (shown(1)) {
+            PixelText.centred(dc, small, dateLine(), dateRow, Palette.TEXT);
+            var left = field(mFieldLeft);
+            if (left != null) {
+                PixelText.draw(dc, small, left, (Scene.cols * 0.20).toNumber(), row,
+                               Palette.TEXT);
+            }
+            var right = field(mFieldRight);
+            if (right != null) {
+                var w = PixelText.width(small[0], small[1], right);
+                PixelText.draw(dc, small, right, (Scene.cols * 0.80).toNumber() - w,
+                               row, Palette.TEXT);
+            }
         }
-        var right = field(mFieldRight);
-        if (right != null) {
-            var w = PixelText.width(small[0], small[1], right);
-            PixelText.draw(dc, small, right, (Scene.cols * 0.80).toNumber() - w + slide,
-                           row, Palette.TEXT);
-        }
 
-        Scene.drawBattery(dc, (Scene.rows * 0.912).toNumber(),
-                          System.getSystemStats().battery.toNumber(), ease(1, 4));
+        // Segments and percentage centred as one group, so the pair stays put
+        // whatever the number reads.
+        var battery = System.getSystemStats().battery.toNumber();
+        var text = batteryLine();
+        var tw = PixelText.width(small[0], small[1], text);
+        var c0 = (Scene.cols - (Scene.SEGMENT_W + 4 + tw)) / 2;
+        var battRow = (Scene.rows * 0.905).toNumber();
+        Scene.drawSegments(dc, c0, battRow + 2, battery, charged());
+        PixelText.draw(dc, small, text, c0 + Scene.SEGMENT_W + 4, battRow, Palette.TEXT);
     }
 
     // Reading the forecast every second would be wasted work: it changes on

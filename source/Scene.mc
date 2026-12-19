@@ -24,7 +24,6 @@ module Scene {
                     21,30, 39,27, 62,33, 81,24, 97,34, 3,15,
                     71,20, 29,8, 54,26, 85,31 ];
 
-    const SKY_STEPS = 4;
     // x, y as percentages of the grid, then 0 for the wide cloud, 1 the small.
     const CLOUDS = [ 6,5,0, 62,3,1, 30,23,1, 72,30,0 ];
     const PINES = [ 4, 10, 15, 21, 74, 79, 85, 91, 96 ];
@@ -110,15 +109,11 @@ module Scene {
         return ((START_X + (SUMMIT_X - START_X - 0.05) * progress) * cols).toNumber();
     }
 
-    // A stepped gradient with dithered boundaries: a flat fill reads as empty,
-    // and a smooth gradient is not what pixel art looks like.
+    // One flat black fill. On an AMOLED those pixels are off: it is the look
+    // and the power budget at once, and it leaves the mountain as the only
+    // thing on screen carrying colour.
     function drawSky(dc, pal, night, frame, sky) {
-        var band = rows / SKY_STEPS + 1;
-        var i;
-        for (i = 0; i < SKY_STEPS; i += 1) {
-            fill(dc, Palette.mix(pal[0], pal[1], i, SKY_STEPS - 1), 0, i * band, cols, band);
-        }
-        ditherSky(dc, pal, band);
+        fill(dc, Palette.SKY, 0, 0, cols, rows);
 
         var closed = Sky.closedIn(sky);
 
@@ -139,13 +134,13 @@ module Scene {
         var shown = (sky == :clear) ? 6 : CLOUDS.size();
         for (var n = 0; n < shown; n += 3) {
             var runs = (CLOUDS[n + 2] == 0) ? Art.CLOUD_A : Art.CLOUD_B;
-            drawShape(dc, runs, CLOUDS[n] * cols / 100, CLOUDS[n + 1] * rows / 100, pal[2]);
+            drawShape(dc, runs, CLOUDS[n] * cols / 100, CLOUDS[n + 1] * rows / 100, pal[0]);
         }
         if (closed) {
             for (var d = 0; d < DECK.size(); d += 3) {
                 var deck = (DECK[d + 2] == 0) ? Art.CLOUD_A : Art.CLOUD_B;
                 drawShape(dc, deck, DECK[d] * cols / 100, DECK[d + 1] * rows / 100,
-                          Palette.scale(pal[2], 118, 100));
+                          Palette.scale(pal[0], 118, 100));
             }
         }
     }
@@ -196,7 +191,7 @@ module Scene {
     // ragged top rather than a straight edge. There is no alpha here to fade
     // one out with.
     function drawFog(dc, pal) {
-        var colour = Palette.scale(pal[2], 135, 100);
+        var colour = Palette.scale(pal[0], 135, 100);
         for (var i = 0; i < FOG.size(); i += 2) {
             drawShape(dc, Art.CLOUD_A, FOG[i] * cols / 100, FOG[i + 1] * rows / 100,
                       colour);
@@ -221,22 +216,6 @@ module Scene {
     }
 
     // Runs are packed one per Number: x | y<<8 | w<<16 | paletteIndex<<24.
-
-    (:detail)
-    function ditherSky(dc, pal, band) {
-        for (var i = 1; i < SKY_STEPS; i += 1) {
-            dc.setColor(Palette.mix(pal[0], pal[1], i - 1, SKY_STEPS - 1),
-                        Gfx.COLOR_TRANSPARENT);
-            var r = i * band;
-            for (var c = r % 2; c < cols; c += 2) {
-                dc.fillRectangle(px(c), py(r), cell, cell);
-            }
-        }
-    }
-
-    (:lite)
-    function ditherSky(dc, pal, band) {
-    }
 
     // Paints every run of a sprite in one colour, ignoring its palette indices.
     function drawShape(dc, runs, col, row, colour) {
@@ -294,17 +273,17 @@ module Scene {
         var c;
         for (c = 0; c < cols; c += 1) {
             var fr = mFar[c];
-            fill(dc, pal[3], c, fr, 1, rows - fr);
+            fill(dc, pal[1], c, fr, 1, rows - fr);
         }
 
         // The Matterhorn's banner cloud, streaming off the summit.
         drawShape(dc, Art.BANNER, summitCol + 1,
-                  mMain[summitCol] - Art.BANNER_H - 1, pal[2]);
+                  mMain[summitCol] - Art.BANNER_H - 1, pal[0]);
 
         for (c = 0; c < cols; c += 1) {
             var r = mMain[c];
-            fill(dc, pal[5], c, r, 1, rows - r);
-            fill(dc, pal[6], c, r, 1, 1);
+            fill(dc, pal[3], c, r, 1, rows - r);
+            fill(dc, pal[4], c, r, 1, 1);
         }
         drawFaceDetail(dc, pal);
 
@@ -314,7 +293,7 @@ module Scene {
                       floor + (i % 3) - 1 - Art.PINE_H, Palette.PINE);
         }
         fill(dc, Palette.FLOOR, 0, floor, cols, rows - floor);
-        fill(dc, Palette.scale(pal[5], 7, 10), 0, floor, cols, 1);
+        fill(dc, Palette.scale(pal[3], 7, 10), 0, floor, cols, 1);
     }
 
     // The shading mask is the single most expensive thing on screen. Devices
@@ -322,8 +301,8 @@ module Scene {
     // lit ridge, no couloirs. Chosen by annotation in monkey.jungle.
     (:detail)
     function drawFaceDetail(dc, pal) {
-        drawFace(dc, Art.FACE_LIT, pal[4]);
-        drawFace(dc, Art.FACE_SNOW, pal[6]);
+        drawFace(dc, Art.FACE_LIT, pal[2]);
+        drawFace(dc, Art.FACE_SNOW, pal[4]);
     }
 
     (:lite)
@@ -417,26 +396,17 @@ module Scene {
         drawSprite(dc, runs, col - w / 2, ridgeAt(col) - h + 1 - lift, palette);
     }
 
-    // Battery as a bar rather than a number: it fills on every wrist raise,
-    // which is the only moment anybody is looking at it. `entered` is 0 to
-    // 100, so the fill animates in with everything else.
-    function drawBattery(dc, row, percent, entered) {
-        var w = cols / 5;
-        if (w < 8) { w = 8; }
-        var c0 = (cols - w) / 2;
+    // Battery as a row of segments beside the percentage: they light up to the
+    // real level, and the number stays put. `entered` is 0 to 100.
+    const CELLS = 10;
+    const SEGMENT_W = 29;    // CELLS * 3 - 1, dropping the gap after the last
 
-        dc.setColor(Palette.TEXT, Gfx.COLOR_TRANSPARENT);
-        dc.fillRectangle(px(c0), py(row), w * cell, cell);
-        dc.fillRectangle(px(c0), py(row + 3), w * cell, cell);
-        dc.fillRectangle(px(c0), py(row), cell, 4 * cell);
-        dc.fillRectangle(px(c0 + w - 1), py(row), cell, 4 * cell);
-        dc.fillRectangle(px(c0 + w), py(row + 1), cell, 2 * cell);
-
-        var span = (w - 2) * percent * entered / 10000;
-        if (span > 0) {
-            dc.setColor(percent <= 15 ? Palette.BATTERY_LOW : Palette.BATTERY,
-                        Gfx.COLOR_TRANSPARENT);
-            dc.fillRectangle(px(c0 + 1), py(row + 1), span * cell, 2 * cell);
+    function drawSegments(dc, col, row, percent, entered) {
+        var lit = CELLS * percent * entered / 10000;
+        var on = (percent <= 15) ? Palette.BATTERY_LOW : Palette.BATTERY;
+        for (var i = 0; i < CELLS; i += 1) {
+            dc.setColor(i < lit ? on : Palette.BATTERY_OFF, Gfx.COLOR_TRANSPARENT);
+            dc.fillRectangle(px(col + i * 3), py(row), cell * 2, cell * 3);
         }
     }
 

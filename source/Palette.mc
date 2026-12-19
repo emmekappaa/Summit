@@ -1,15 +1,19 @@
 module Palette {
 
-    // Per phase: sky top, sky horizon, cloud, far range, sunlit rock,
-    // shaded rock, snow.
+    // The sky is black at every hour and in every weather: on an AMOLED those
+    // pixels are off, which is both the look and the power budget. The hour
+    // shows in the rock, the clouds and whether the sun or the moon is up.
+    const SKY = 0x000000;
+
+    // Per phase: cloud, far range, sunlit rock, shaded rock, snow.
     // The top of every sky is true black. On an AMOLED those pixels are off:
     // it reads as depth rather than as a grey panel, and the mountain has
     // something to stand against. Only the horizon carries the hue that says
     // which part of the day this is.
-    const DAWN  = [ 0x000000, 0x3E1C2E, 0x6B3A48, 0x2A2436, 0x7A5560, 0x4A3850, 0xF0D8D0 ];
-    const DAY   = [ 0x000000, 0x16303E, 0x2E5464, 0x1E343C, 0x56807C, 0x3A585C, 0xDCE8E4 ];
-    const DUSK  = [ 0x000000, 0x380F20, 0x5E2A3C, 0x241C2E, 0x6E4650, 0x422C40, 0xE8C8BC ];
-    const NIGHT = [ 0x000000, 0x080E18, 0x1A2838, 0x121A24, 0x2C3A4A, 0x1E2836, 0x9FB0C4 ];
+    const DAWN  = [ 0x6B3A48, 0x2A2436, 0x7A5560, 0x4A3850, 0xF0D8D0 ];
+    const DAY   = [ 0x2E5464, 0x1E343C, 0x56807C, 0x3A585C, 0xDCE8E4 ];
+    const DUSK  = [ 0x5E2A3C, 0x241C2E, 0x6E4650, 0x422C40, 0xE8C8BC ];
+    const NIGHT = [ 0x1A2838, 0x121A24, 0x2C3A4A, 0x1E2836, 0x9FB0C4 ];
 
     const PINE  = 0x101A18;
 
@@ -24,6 +28,7 @@ module Palette {
     const STAR_DIM = 0x5A6878;
     const BATTERY = 0xA8C8B4;
     const BATTERY_LOW = 0xE05A4A;
+    const BATTERY_OFF = 0x2A3038;
     const FLOOR = 0x000000;
     const TEXT  = 0x9AA6AE;
 
@@ -49,18 +54,22 @@ module Palette {
     }
 
     // Cloud flattens a scene: less colour, and less contrast between lit and
-    // shaded rock.
+    // shaded rock. The sky is not in here at all — it stays black, so weather
+    // can never turn the backdrop grey.
     //
-    // The sky takes the full wash; the mountain takes a third of it and is
-    // then darkened. Washing both by the same amount sends them to the same
-    // grey, and on the devices that draw the face without its shading mask
-    // the whole silhouette disappears into the sky.
+    // The cloud takes the full wash; the mountain takes a third of it and is
+    // then darkened, because washing rock as hard as cloud sends both to the
+    // same grey and the silhouette disappears on the devices that draw the
+    // face without its shading mask.
     function damp(pal, percent) {
         var out = new [pal.size()];
         for (var i = 0; i < pal.size(); i += 1) {
-            var rock = (i >= 3);
-            var c = mix(pal[i], OVERCAST, rock ? percent / 3 : percent, 100);
-            out[i] = rock ? scale(c, 100 - percent / 3, 100) : c;
+            if (i == 0) {
+                out[i] = mix(pal[i], OVERCAST, percent, 100);
+            } else {
+                out[i] = scale(mix(pal[i], OVERCAST, percent / 3, 100),
+                               100 - percent / 3, 100);
+            }
         }
         return out;
     }

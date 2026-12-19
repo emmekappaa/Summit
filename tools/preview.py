@@ -24,18 +24,22 @@ GROUND = 0.885            # valley floor: the dark strip the data sits on
 
 # Muted alpine palettes, one per phase. The sky is a stepped gradient from
 # `sky[0]` at the top to `sky[1]` at the horizon.
-# The top of every sky is true black: on an AMOLED those pixels are off, so it
-# reads as depth rather than as a grey panel, and the mountain has something to
-# stand against. Only the horizon carries the hue of the hour.
+# The sky is black at every hour and in every weather: on an AMOLED those
+# pixels are off, which is both the look and the power budget. The hour shows
+# in the rock, the clouds and whether the sun or the moon is up.
+SKY = 0x000000
 PHASES = {
-    "dawn":  dict(sky=(0x000000, 0x3E1C2E), cloud=0x6B3A48,
-                  far=0x2A2436, lit=0x7A5560, shade=0x4A3850, snow=0xF0D8D0),
-    "day":   dict(sky=(0x000000, 0x16303E), cloud=0x2E5464,
-                  far=0x1E343C, lit=0x56807C, shade=0x3A585C, snow=0xDCE8E4),
-    "dusk":  dict(sky=(0x000000, 0x380F20), cloud=0x5E2A3C,
-                  far=0x241C2E, lit=0x6E4650, shade=0x422C40, snow=0xE8C8BC),
-    "night": dict(sky=(0x000000, 0x080E18), cloud=0x1A2838,
-                  far=0x121A24, lit=0x2C3A4A, shade=0x1E2836, snow=0x9FB0C4),
+    # The rock is one palette at every hour and only its brightness changes:
+    # 100% by day, 84 at dawn, 80 at dusk, 52 at night. Tinting it per phase
+    # made the Matterhorn turn mauve at dawn.
+    "dawn":  dict(cloud=0x6B3A48,
+                  far=0x23282F, lit=0x5C666B, shade=0x3B4249, snow=0xC2C7CB),
+    "day":   dict(cloud=0x2E5464,
+                  far=0x2A3038, lit=0x6E7A80, shade=0x474F57, snow=0xE8EEF2),
+    "dusk":  dict(cloud=0x5E2A3C,
+                  far=0x21262C, lit=0x586166, shade=0x383F45, snow=0xB9BEC1),
+    "night": dict(cloud=0x1A2838,
+                  far=0x15181D, lit=0x393F42, shade=0x24292D, snow=0x787B7D),
 }
 CLOUDS = [(0.06, 0.055, "a"), (0.62, 0.035, "b"), (0.30, 0.235, "b"), (0.72, 0.30, "a")]
 # A second deck, drawn on top of the first once the sky closes in.
@@ -154,19 +158,9 @@ def lerp_colour(a, b, t):
 
 
 def draw_sky(d, g, pal):
-    """A stepped gradient with dithered boundaries. A flat fill reads as empty,
-    and a smooth gradient is not what pixel art looks like."""
-    top, horizon = pal["sky"]
-    tones = [lerp_colour(top, horizon, i / (SKY_STEPS - 1.0)) for i in range(SKY_STEPS)]
-    # The gradient runs the whole height; the mountain is drawn over it.
-    band = g.rows // SKY_STEPS + 1
-    for i, tone in enumerate(tones):
-        cellrect(d, g, tone, 0, i * band, g.cols, band)
-    # Checkerboard two rows into each band, so the steps break up.
-    for i in range(1, SKY_STEPS):
-        r = i * band
-        for c in range(r % 2, g.cols, 2):
-            cellrect(d, g, tones[i - 1], c, r, 1, 1)
+    """One flat black fill: on an AMOLED those pixels are off, and it leaves
+    the mountain as the only thing on screen carrying colour."""
+    cellrect(d, g, SKY, 0, 0, g.cols, g.rows)
 
 
 def draw_clouds(d, g, colour, clouds):
@@ -178,15 +172,12 @@ def draw_clouds(d, g, colour, clouds):
 
 def damp_phase(pal, percent):
     """Cloud flattens a scene: less colour, and less contrast between lit and
-    shaded rock. The sky takes the full wash, the mountain a third of it and a
-    darkening on top: washing both the same sends them to the same grey, and
-    the silhouette vanishes. Mirrors Palette.damp()."""
+    shaded rock. The sky is not in here at all — it stays black, so weather can
+    never turn the backdrop grey. Mirrors Palette.damp()."""
     if percent == 0:
         return pal
-    t = percent / 100.0
     out = dict(pal)
-    out["sky"] = tuple(lerp_colour(c, OVERCAST, t) for c in pal["sky"])
-    out["cloud"] = lerp_colour(pal["cloud"], OVERCAST, t)
+    out["cloud"] = lerp_colour(pal["cloud"], OVERCAST, percent / 100.0)
     for key in ("far", "lit", "shade", "snow"):
         out[key] = darken(lerp_colour(pal[key], OVERCAST, (percent // 3) / 100.0),
                           (100 - percent // 3) / 100.0)
@@ -262,34 +253,34 @@ def palette_of(jacket, rope=0x4A7FD8):
     return pal
 
 
-def ease(frame, start, span):
-    """How far an element is into its entrance, 0 to 100. Quadratic ease-out:
-    it arrives quickly and settles. Mirrors SummitView.ease()."""
-    if frame is None:
-        return 100
-    t = frame - start
-    if t <= 0:
-        return 0
-    if t >= span:
-        return 100
-    left = 100 - t * 100 // span
-    return 100 - left * left // 100
+def shown(frame, at):
+    """Whether an element has appeared yet. The wrist raise gives ten seconds
+    at one frame a second, so anything that travels across the screen eats
+    several of them and reads as sluggish: elements simply appear, one frame
+    apart. Mirrors SummitView.shown()."""
+    return frame is None or frame >= at
 
 
-def draw_battery(d, g, row, percent, entered):
-    """A bar rather than a number: it fills on every wrist raise, which is the
-    only moment anybody is looking at it."""
-    w = max(8, g.cols // 5)
-    c0 = (g.cols - w) // 2
-    cellrect(d, g, TEXT_DIM, c0, row, w, 1)
-    cellrect(d, g, TEXT_DIM, c0, row + 3, w, 1)
-    cellrect(d, g, TEXT_DIM, c0, row, 1, 4)
-    cellrect(d, g, TEXT_DIM, c0 + w - 1, row, 1, 4)
-    cellrect(d, g, TEXT_DIM, c0 + w, row + 1, 1, 2)
-    span = (w - 2) * percent * entered // 10000
-    if span > 0:
-        cellrect(d, g, BATTERY_LOW if percent <= 15 else BATTERY,
-                 c0 + 1, row + 1, span, 2)
+def charged(frame):
+    """How far the battery has filled, 0 to 100 — two frames, so it reaches
+    the real level almost at once. Mirrors SummitView.charged()."""
+    if frame is None or frame >= 2:
+        return 100
+    return frame * 50
+
+
+BATTERY_CELLS = 10
+SEGMENT_W = BATTERY_CELLS * 3 - 1
+BATTERY_OFF = 0x2A3038
+
+
+def draw_segments(d, g, col, row, percent, entered):
+    """Segments that light one at a time up to the real level, beside the
+    percentage. Mirrors Scene.drawSegments()."""
+    lit = BATTERY_CELLS * percent * entered // 10000
+    on = BATTERY_LOW if percent <= 15 else BATTERY
+    for i in range(BATTERY_CELLS):
+        cellrect(d, g, on if i < lit else BATTERY_OFF, col + i * 3, row, 2, 3)
 
 
 def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
@@ -304,7 +295,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     pal = damp_phase(PHASES[phase], DAMPING[sky])
     closed = sky in CLOSED_IN
     h = height or size
-    img = Image.new("RGBA", (size, h), rgb(pal["sky"][0]))
+    img = Image.new("RGBA", (size, h), rgb(SKY))
     d = ImageDraw.Draw(img)
     draw_sky(d, g, pal)
 
@@ -433,26 +424,24 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     clock_row = date_row + artlib.font_height(small) + 2
     row = clock_row + artlib.font_height(big) + 4
 
-    # The date drops in from above, the clock rises from below, the fields come
-    # in from their own edges and the battery fills last. Staggered, so they
-    # read as arriving rather than as one block sliding.
+    # The clock is there from the first frame; the date and the fields follow
+    # one frame later, so the face assembles rather than snapping into place.
     f = None if entered else frame
-    date_in = ease(f, 0, 2)
-    clock_in = ease(f, 0, 3)
-    field_in = ease(f, 1, 3)
-
-    centred_text(d, g, small, date,
-                 date_row - (artlib.font_height(small) + 6) * (100 - date_in) // 100,
-                 TEXT_DIM)
-    centred_text(d, g, big, clock, clock_row + 10 * (100 - clock_in) // 100,
-                 clock_colour, shadow)
-    slide = 14 * (100 - field_in) // 100
-    if left:
-        draw_text(d, g, small, left, int(g.cols * 0.20) - slide, row, TEXT_DIM)
-    if right:
-        w = text_width(small, right)
-        draw_text(d, g, small, right, int(g.cols * 0.80) - w + slide, row, TEXT_DIM)
-    draw_battery(d, g, int(g.rows * 0.912), 85, ease(f, 1, 4))
+    centred_text(d, g, big, clock, clock_row, clock_colour, shadow)
+    if shown(f, 1):
+        centred_text(d, g, small, date, date_row, TEXT_DIM)
+        if left:
+            draw_text(d, g, small, left, int(g.cols * 0.20), row, TEXT_DIM)
+        if right:
+            w = text_width(small, right)
+            draw_text(d, g, small, right, int(g.cols * 0.80) - w, row, TEXT_DIM)
+    # Segments and percentage centred as one group.
+    batt_text = "85%"
+    tw = text_width(small, batt_text)
+    c0 = (g.cols - (SEGMENT_W + 4 + tw)) // 2
+    batt_row = int(g.rows * 0.905)
+    draw_segments(d, g, c0, batt_row + 2, 85, charged(f))
+    draw_text(d, g, small, batt_text, c0 + SEGMENT_W + 4, batt_row, TEXT_DIM)
 
     if shape != "round":
         return img
