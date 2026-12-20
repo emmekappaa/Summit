@@ -253,24 +253,9 @@ def palette_of(jacket, rope=0x4A7FD8):
     return pal
 
 
-# Redraws a second while the watch is awake. A watch face may run a timer in
-# high power and the system raises the onUpdate rate to match; the lite devices
-# stay at one, so their entrance collapses to a plain appearance.
-ANIM_HZ = 10
-
-
-def ease(tick, start, span):
-    """How far an element is into its entrance, 0 to 100, measured in redraws
-    rather than seconds. Mirrors SummitView.ease()."""
-    if tick is None:
-        return 100
-    t = tick - start
-    if t <= 0:
-        return 0
-    if span <= 0 or t >= span:
-        return 100
-    left = 100 - t * 100 // span
-    return 100 - left * left // 100
+def shown(tick, at):
+    """Whether an element has appeared yet. Mirrors SummitView.shown()."""
+    return tick is None or tick >= at
 
 
 BATTERY_CELLS = 10
@@ -290,14 +275,13 @@ def draw_segments(d, g, col, row, percent, entered):
 def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
            height=None, shape="round", frame=0, jacket=JACKET, rope=ROPE,
            clock_colour=None, left="18*", right="7842", moon_days=None,
-           partner=False, sky="clear", detail=True, entered=True, hz=ANIM_HZ):
+           partner=False, sky="clear", detail=True, entered=True):
     g = Grid(size, height or size)
     clock_colour = jacket if clock_colour is None else clock_colour
     if moon_days is None:
         ref = datetime.datetime(2000, 1, 6, 18, 14, tzinfo=datetime.timezone.utc)
         moon_days = (datetime.datetime.now(datetime.timezone.utc) - ref).days
     tick = frame
-    frame = frame // hz if hz > 1 else frame
     pal = damp_phase(PHASES[phase], DAMPING[sky])
     closed = sky in CLOSED_IN
     h = height or size
@@ -430,32 +414,24 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     clock_row = date_row + artlib.font_height(small) + 2
     row = clock_row + artlib.font_height(big) + 4
 
-    # The whole entrance runs inside the first second: the clock settles first,
-    # the date drops onto it, the fields come in from their edges.
+    # The face wakes in two beats: the clock, then everything around it. The
+    # system redraws a watch face once a second even while the wrist is up, so
+    # there is no room for anything that travels.
     t = None if entered else tick
-    clock_in = ease(t, 0, hz * 2 // 5)
-    date_in = ease(t, hz // 10, hz * 3 // 10)
-    field_in = ease(t, hz // 5, hz * 3 // 10)
-
-    centred_text(d, g, big, clock, clock_row + 6 * (100 - clock_in) // 100,
-                 clock_colour, shadow)
-    if date_in > 0:
-        centred_text(d, g, small, date,
-                     date_row - (artlib.font_height(small) + 2) * (100 - date_in) // 100,
-                     TEXT_DIM)
-    if field_in > 0:
-        slide = 10 * (100 - field_in) // 100
+    centred_text(d, g, big, clock, clock_row, clock_colour, shadow)
+    if shown(t, 1):
+        centred_text(d, g, small, date, date_row, TEXT_DIM)
         if left:
-            draw_text(d, g, small, left, int(g.cols * 0.20) - slide, row, TEXT_DIM)
+            draw_text(d, g, small, left, int(g.cols * 0.20), row, TEXT_DIM)
         if right:
             w = text_width(small, right)
-            draw_text(d, g, small, right, int(g.cols * 0.80) - w + slide, row, TEXT_DIM)
+            draw_text(d, g, small, right, int(g.cols * 0.80) - w, row, TEXT_DIM)
     # Segments and percentage centred as one group.
     batt_text = "85%"
     tw = text_width(small, batt_text)
     c0 = (g.cols - (SEGMENT_W + 4 + tw)) // 2
     batt_row = int(g.rows * 0.905)
-    draw_segments(d, g, c0, batt_row + 2, 85, ease(t, hz // 5, hz * 2 // 5))
+    draw_segments(d, g, c0, batt_row + 2, 85, 100 if shown(t, 1) else 0)
     draw_text(d, g, small, batt_text, c0 + SEGMENT_W + 4, batt_row, TEXT_DIM)
 
     if shape != "round":

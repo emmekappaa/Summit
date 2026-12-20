@@ -5,16 +5,15 @@ using Toybox.Time;
 using Toybox.Time.Gregorian;
 using Toybox.ActivityMonitor;
 using Toybox.Application.Properties as Props;
-using Toybox.Timer;
 
 class SummitView extends Ui.WatchFace {
 
     hidden var mLowPower = false;
     hidden var mBurnInProtect = false;
-    hidden var mTimer = null;
 
-    // Redraws since the wrist came up, at Scene.animHz() a second. The scene's
-    // own animations want whole seconds, so they divide it back down.
+    // Redraws since the wrist came up. In high power the system draws the face
+    // once a second and no timer of ours makes that faster, so this counts
+    // seconds of the wake window.
     hidden var mTick = 0;
 
     // Settings resolved into colours once, not on every draw.
@@ -65,30 +64,12 @@ class SummitView extends Ui.WatchFace {
     function onExitSleep() {
         mLowPower = false;
         mTick = 0;           // the entrance plays again on every wrist raise
-        var hz = Scene.animHz();
-        if (hz > 1 && mTimer == null) {
-            mTimer = new Timer.Timer();
-            mTimer.start(method(:onTick), 1000 / hz, true);
-        }
         Ui.requestUpdate();
     }
 
-    // Timers are a high power privilege and the system takes them away in low
-    // power. Stopping it here is not housekeeping: a timer left running is a
-    // flat battery.
     function onEnterSleep() {
         mLowPower = true;
         mTick = 0;           // settle on the flat flag frame
-        if (mTimer != null) {
-            mTimer.stop();
-            mTimer = null;
-        }
-        Ui.requestUpdate();
-    }
-
-    // The return type is spelled out because Timer.start() wants a
-    // Method() as Void and will not take an untyped one.
-    function onTick() as Void {
         Ui.requestUpdate();
     }
 
@@ -108,39 +89,23 @@ class SummitView extends Ui.WatchFace {
         // window Garmin gives us to animate. Counted after drawing, so the
         // first frame of a wrist raise is frame zero.
         drawFull(dc, st);
-        if (mLowPower) { return; }
-        mTick += 1;
-
-        // The fast timer exists for the entrance and nothing else. Once that
-        // has played, stop it and let the system's own once-a-second updates
-        // carry the flag and the stars: a tenfold redraw rate held for the
-        // whole ten second window would be ten times the work and the battery
-        // for an animation that has already finished.
-        if (mTimer != null && mTick > Scene.animHz() * 3 / 2) {
-            mTimer.stop();
-            mTimer = null;
+        if (!mLowPower && mTick < 8) {
+            mTick += 1;
         }
     }
 
-    // How far an element is into its entrance, 0 to 100, measured in redraws
-    // rather than seconds. Quadratic ease-out: it arrives quickly and settles.
-    //
-    // Where there is no timer the spans collapse to zero and this becomes a
-    // plain appearance on the right tick, which is the best a face redrawn
-    // once a second can do. In low power there is no window at all.
-    hidden function ease(start, span) {
-        if (mLowPower) { return 100; }
-        var t = mTick - start;
-        if (t <= 0) { return 0; }
-        if (span <= 0 || t >= span) { return 100; }
-        var left = 100 - t * 100 / span;
-        return 100 - left * left / 100;
+    // The entrance is a plain appearance, not a slide. The system redraws a
+    // watch face once a second even while the wrist is up, so anything that
+    // travels across the screen arrives in two frames and reads as a stutter
+    // rather than as movement.
+    hidden function shown(tick) {
+        return mLowPower || mTick >= tick;
     }
 
     // What the flag, the stars and the climber beat to. Taken from the clock
-    // rather than counted in redraws, so the beat is the same whether the face
-    // is being drawn ten times a second during the entrance or once a second
-    // after it. Asleep it is always zero: the resting pose.
+    // rather than counted in redraws, so the beat keeps time with the world
+    // instead of with the wake window. Asleep it is always zero: the resting
+    // pose.
     hidden function seconds() {
         return mLowPower ? 0 : System.getClockTime().sec;
     }
@@ -165,36 +130,23 @@ class SummitView extends Ui.WatchFace {
         var clockRow = dateRow + Art.FONT_SMALL_H + 2;
         var row = clockRow + Art.FONT_BIG_H + 4;
 
-        // The whole entrance runs inside the first second: the clock settles
-        // first, the date drops onto it, the fields come in from their edges.
-        // Fast enough that it reads as the face waking up rather than as an
-        // animation you have to sit through.
-        var hz = Scene.animHz();
-        var clockIn = ease(0, hz * 2 / 5);
-        var dateIn = ease(hz / 10, hz * 3 / 10);
-        var fieldIn = ease(hz / 5, hz * 3 / 10);
-
-        PixelText.centredShadowed(dc, PixelText.BIG, clockLine(),
-                                  clockRow + 6 * (100 - clockIn) / 100,
+        // The face wakes in two beats: the clock, then everything around it.
+        // Two is all there is room for in a ten second window drawn once a
+        // second, and anything longer is a face you have to wait for.
+        PixelText.centredShadowed(dc, PixelText.BIG, clockLine(), clockRow,
                                   mClockColour, Palette.scale(mClockColour, 35, 100));
-        if (dateIn > 0) {
-            PixelText.centred(dc, small, dateLine(),
-                              dateRow - (Art.FONT_SMALL_H + 2) * (100 - dateIn) / 100,
-                              Palette.TEXT);
-        }
-        if (fieldIn > 0) {
-            var slide = 10 * (100 - fieldIn) / 100;
+        if (shown(1)) {
+            PixelText.centred(dc, small, dateLine(), dateRow, Palette.TEXT);
             var left = field(mFieldLeft);
             if (left != null) {
-                PixelText.draw(dc, small, left, (Scene.cols * 0.20).toNumber() - slide,
+                PixelText.draw(dc, small, left, (Scene.cols * 0.20).toNumber(),
                                row, Palette.TEXT);
             }
             var right = field(mFieldRight);
             if (right != null) {
                 var w = PixelText.width(small[0], small[1], right);
                 PixelText.draw(dc, small, right,
-                               (Scene.cols * 0.80).toNumber() - w + slide, row,
-                               Palette.TEXT);
+                               (Scene.cols * 0.80).toNumber() - w, row, Palette.TEXT);
             }
         }
 
@@ -205,7 +157,7 @@ class SummitView extends Ui.WatchFace {
         var tw = PixelText.width(small[0], small[1], text);
         var c0 = (Scene.cols - (Scene.SEGMENT_W + 4 + tw)) / 2;
         var battRow = (Scene.rows * 0.905).toNumber();
-        Scene.drawSegments(dc, c0, battRow + 2, battery, ease(hz / 5, hz * 2 / 5));
+        Scene.drawSegments(dc, c0, battRow + 2, battery, shown(1) ? 100 : 0);
         PixelText.draw(dc, small, text, c0 + Scene.SEGMENT_W + 4, battRow, Palette.TEXT);
     }
 
