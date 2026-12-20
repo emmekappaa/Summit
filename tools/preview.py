@@ -253,9 +253,18 @@ def palette_of(jacket, rope=0x4A7FD8):
     return pal
 
 
-def shown(tick, at):
-    """Whether an element has appeared yet. Mirrors SummitView.shown()."""
-    return tick is None or tick >= at
+def ease(t, start, span):
+    """How far an element is into its entrance, 0 to 100, measured in
+    milliseconds. Mirrors SummitView.ease()."""
+    if t is None:
+        return 100
+    t = t - start
+    if t <= 0:
+        return 0
+    if t >= span:
+        return 100
+    left = 100 - t * 100 // span
+    return 100 - left * left // 100
 
 
 BATTERY_CELLS = 10
@@ -273,15 +282,19 @@ def draw_segments(d, g, col, row, percent, entered):
 
 
 def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
-           height=None, shape="round", frame=0, jacket=JACKET, rope=ROPE,
+           height=None, shape="round", t=0, jacket=JACKET, rope=ROPE,
            clock_colour=None, left="18*", right="7842", moon_days=None,
            partner=False, sky="clear", detail=True, entered=True):
+    if entered:
+        t = None
     g = Grid(size, height or size)
     clock_colour = jacket if clock_colour is None else clock_colour
     if moon_days is None:
         ref = datetime.datetime(2000, 1, 6, 18, 14, tzinfo=datetime.timezone.utc)
         moon_days = (datetime.datetime.now(datetime.timezone.utc) - ref).days
-    tick = frame
+    # Everything that moves is a function of the milliseconds since the wrist
+    # came up, so the motion keeps its speed whatever rate the watch manages.
+    elapsed = 0 if t is None else t
     pal = damp_phase(PHASES[phase], DAMPING[sky])
     closed = sky in CLOSED_IN
     h = height or size
@@ -293,7 +306,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
         # Each star runs its own four-step cycle: out, dim, bright, dim. On
         # different offsets, so the sky shimmers instead of blinking in step.
         for i in range(0, len(STARS), 2):
-            step = (frame + i) % 4
+            step = (elapsed // 220 + i) % 4
             if step == 0:
                 continue
             cellrect(d, g, 0xC8D4E4 if step == 2 else STAR_DIM,
@@ -363,7 +376,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     palette = palette_of(jacket, rope)
 
     # Anchored on the pole column so the flag meets the rock.
-    flag = artlib.load("flag_%d.txt" % (frame % 3))
+    flag = artlib.load("flag_%d.txt" % ((elapsed // 280) % 3))
     fw, fh = artlib.size(flag)
     draw_sprite(d, g, artlib.runs(flag), summit_col - 1,
                 g.ridge(main, summit_col) - fh + 1, palette)
@@ -376,7 +389,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
 
     # On the steep ground he swings the axe; on the approach he bobs with his
     # stride. Frame zero is the resting pose.
-    beat = frame % 2
+    beat = (elapsed // 380) % 2
     climbing = progress >= CLIMB_FROM
     if climbing:
         climber = artlib.load("climber_swing.txt" if beat else "climber_climb.txt")
@@ -404,7 +417,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     draw_sprite(d, g, artlib.runs(climber), col - cw // 2,
                 g.ridge(main, col) - ch + 1 - lift, palette)
 
-    draw_weather(d, g, pal, sky, frame)
+    draw_weather(d, g, pal, sky, elapsed // 140)
 
     big = artlib.load_font("font_big.txt")
     small = artlib.load_font("font_small.txt")
@@ -414,24 +427,30 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     clock_row = date_row + artlib.font_height(small) + 2
     row = clock_row + artlib.font_height(big) + 4
 
-    # The face wakes in two beats: the clock, then everything around it. The
-    # system redraws a watch face once a second even while the wrist is up, so
-    # there is no room for anything that travels.
-    t = None if entered else tick
-    centred_text(d, g, big, clock, clock_row, clock_colour, shadow)
-    if shown(t, 1):
-        centred_text(d, g, small, date, date_row, TEXT_DIM)
+    # The wake-up, in under a second: the clock settles down into place, the
+    # date follows it, the fields come in from their edges and the battery
+    # lights up a segment at a time.
+    clock_in = ease(t, 0, 420)
+    date_in = ease(t, 120, 360)
+    field_in = ease(t, 220, 380)
+
+    centred_text(d, g, big, clock, clock_row - 5 * (100 - clock_in) // 100,
+                 clock_colour, shadow)
+    if date_in > 0:
+        centred_text(d, g, small, date, date_row - 4 * (100 - date_in) // 100, TEXT_DIM)
+    if field_in > 0:
+        slide = 8 * (100 - field_in) // 100
         if left:
-            draw_text(d, g, small, left, int(g.cols * 0.20), row, TEXT_DIM)
+            draw_text(d, g, small, left, int(g.cols * 0.20) - slide, row, TEXT_DIM)
         if right:
             w = text_width(small, right)
-            draw_text(d, g, small, right, int(g.cols * 0.80) - w, row, TEXT_DIM)
+            draw_text(d, g, small, right, int(g.cols * 0.80) - w + slide, row, TEXT_DIM)
     # Segments and percentage centred as one group.
     batt_text = "85%"
     tw = text_width(small, batt_text)
     c0 = (g.cols - (SEGMENT_W + 4 + tw)) // 2
     batt_row = int(g.rows * 0.905)
-    draw_segments(d, g, c0, batt_row + 2, 85, 100 if shown(t, 1) else 0)
+    draw_segments(d, g, c0, batt_row + 2, 85, ease(t, 260, 560))
     draw_text(d, g, small, batt_text, c0 + SEGMENT_W + 4, batt_row, TEXT_DIM)
 
     if shape != "round":
@@ -452,10 +471,15 @@ SHOTS = [
 ]
 
 
-def animate(size, phase, progress, clock, date, frames=9, sky="clear", detail=True):
+# The wake window as the watch plays it: the entrance at the rate the pacer
+# settles on, then the slower ambient rate for the rest.
+AWAKE_MS = [t for t in range(0, 900, 60)] + [t for t in range(900, 3000, 200)]
+
+
+def animate(size, phase, progress, clock, date, sky="clear", detail=True):
     """A GIF of what the face does in the seconds after a wrist raise."""
-    return [render(size, phase, progress, clock, date, frame=f, sky=sky,
-                   detail=detail) for f in range(frames)]
+    return [render(size, phase, progress, clock, date, t=t, sky=sky,
+                   detail=detail, entered=False) for t in AWAKE_MS]
 
 
 # One per state the forecast can put the scene in.

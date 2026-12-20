@@ -47,7 +47,9 @@ def pack(x, y, w, ci=0):
 def sprite(const, filename):
     rows = artlib.load(filename)
     w, h = artlib.size(rows)
-    packed = [pack(*run) for run in artlib.runs(rows)]
+    # Sorted by palette index so a sprite needs one setColor per colour
+    # instead of one per run. Runs never overlap, so the order is free.
+    packed = [pack(*run) for run in sorted(artlib.runs(rows), key=lambda r: r[3])]
     return ("    const %s_W = %d;\n    const %s_H = %d;\n" % (const, w, const, h)
             + arr(const, packed))
 

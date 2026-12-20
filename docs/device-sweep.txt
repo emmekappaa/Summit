@@ -118,4 +118,6 @@ OK vivoactive4
 OK vivoactive4s
 OK vivoactive5
 OK vivoactive6
-DONE
+
+120 devices, 0 failures. Built sequentially: monkeyc under xargs -P fails
+with "A critical error has occurred" that has nothing to do with the code.

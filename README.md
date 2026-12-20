@@ -10,15 +10,37 @@ the watch's own forecast: rain falls, snow drifts, cloud closes the sky in.
 
 ## What Garmin lets a watch face do
 
-A watch face is not a free-running animation. The device calls `onUpdate()`
-**once a minute** in low power, and **once a second** for the ten seconds or so
-after a wrist raise. On always-on AMOLED there is no animation at all, at most
-about 10% of pixels may be lit, and no pixel may stay lit longer than three
-minutes.
+In low power the device calls `onUpdate()` **once a minute**. For the ten
+seconds or so after a wrist raise it runs in high power, where the system
+redraws the face once a second on its own and a `Timer` may ask for more. On
+always-on AMOLED there is no animation at all, at most about 10% of pixels may
+be lit, and no pixel may stay lit longer than three minutes.
 
-So the motion is where it is actually seen: once a minute the climber moves and
-the palette shifts; while you are looking, the stars twinkle and the flag waves,
-settling on the flat frame when the watch sleeps again.
+How much more than one frame a second you actually get is not a number you can
+look up: it depends on how long a frame takes on that watch. So the face
+measures it. Every frame is timed, and the timer is set to three times what a
+frame cost, which leaves the CPU idle two thirds of the time. A slow frame is
+believed immediately; a fast one pulls the rate back up a little at a time. The
+entrance runs at that rate, the rest of the wake window at a slower one.
+
+That only buys anything if a frame is cheap, and the first version of this
+scene cost about 70ms to draw: a fill per column for the far range, another for
+the rock, another for the snow line, a rectangle per run of the shading mask,
+and a hundred and thirty more for the climber. Three things fixed it:
+
+* the **mountain** is painted once into an off-screen bitmap and blitted after
+  that, with the sky inside the band left transparent so the sun still rises
+  behind the ridge. The hour changes nothing but the colours, and those are a
+  palette swap on the same bitmap;
+* the **clock** gets its own bitmap, repainted when the minute or the colour
+  changes, which also makes its entrance slide free;
+* each **climber pose** gets one too, which is what makes the axe swing
+  affordable.
+
+Together that is about 8ms a frame instead of 70. Everything that moves is
+positioned from the milliseconds since the wrist came up, not from a frame
+counter, so a slow watch shows fewer frames of the same movement rather than a
+slower movement.
 
 ![awake](docs/awake.gif)
 
@@ -34,7 +56,7 @@ watch faces on older devices.
 
 | file | what it is |
 | --- | --- |
-| `climber_walk.txt`, `climber_climb.txt` | the two poses, one character per big pixel |
+| `climber_walk.txt`, `climber_climb.txt`, `climber_swing.txt` | the poses, one character per big pixel |
 | `flag_0/1/2.txt` | the three frames of the flag wave |
 | `sun.txt`, `moon_*.txt` | the sun, and the moon in four shapes |
 | `cloud_a/b.txt`, `banner.txt`, `pine.txt` | clouds, the summit banner, the treeline |

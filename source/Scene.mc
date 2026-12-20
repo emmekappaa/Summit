@@ -112,7 +112,11 @@ module Scene {
     // One flat black fill. On an AMOLED those pixels are off: it is the look
     // and the power budget at once, and it leaves the mountain as the only
     // thing on screen carrying colour.
-    function drawSky(dc, pal, night, frame, sky) {
+    // Everything that moves is positioned from `t`, the milliseconds since
+    // the wrist came up, so the motion keeps the same speed whatever rate the
+    // device manages to redraw at. Asleep t is zero: the resting pose.
+    function drawSky(dc, pal, night, t, sky) {
+        var frame = t / 220;
         fill(dc, Palette.SKY, 0, 0, cols, rows);
 
         var closed = Sky.closedIn(sky);
@@ -149,7 +153,8 @@ module Scene {
     // climber. Flakes drift, drops streak; sleet alternates between the two.
     // Everything is positioned from the frame counter, so it only moves while
     // the watch is awake and sits still the rest of the time.
-    function drawWeather(dc, pal, sky, frame) {
+    function drawWeather(dc, pal, sky, t) {
+        var frame = t / 140;
         if (sky == :fog) {
             drawFog(dc, pal);
             return;
@@ -159,7 +164,7 @@ module Scene {
             drawDrops(dc, frame + 37, 13, false);
             if (sky == :storm) {
                 drawDrops(dc, frame + 74, 13, false);
-                drawBolt(dc, frame);
+                drawBolt(dc, t);
             }
             return;
         }
@@ -204,8 +209,8 @@ module Scene {
 
     // Only while the watch is awake: frame 0 is the resting state, and a bolt
     // frozen on screen for a minute would read as part of the mountain.
-    function drawBolt(dc, frame) {
-        if (frame == 0 || frame % 7 != 0) { return; }
+    function drawBolt(dc, t) {
+        if (t == 0 || (t / 120) % 11 != 0) { return; }
         var col = summitCol - 16;
         // Below the clock and above the ridge: the only clear strip of sky.
         var row = (0.30 * rows).toNumber();
@@ -269,47 +274,116 @@ module Scene {
         return ((age * 8 + SYNODIC / 2) / SYNODIC) % 8;
     }
 
+    // The mountain is the expensive half of the frame: a fill per column for
+    // the far range, one for the rock, one for the snow line, and a rectangle
+    // per run of the shading mask. Around a thousand draw calls, which is fine
+    // once a minute and hopeless ten times a second.
+    //
+    // So it is painted once into an off-screen bitmap and blitted after that.
+    // The sky inside the band stays transparent, so the sun still rises behind
+    // the ridge. Nothing in the geometry depends on the hour: only the colours
+    // do, and those are a palette swap on the same bitmap.
+    var mBand = null;
+
+    // Index order of the band palette. Transparent first, so an unpainted
+    // pixel shows the sky through it.
+    function bandPalette(pal) {
+        return [ Gfx.COLOR_TRANSPARENT, pal[0], pal[1], pal[2], pal[3], pal[4],
+                 Palette.PINE, Palette.FLOOR, Palette.scale(pal[3], 7, 10) ];
+    }
+
+    function buffered() {
+        return mBand != null && mBand.get() != null;
+    }
+
+    function prepareBand(pal) {
+        if (!(Gfx has :createBufferedBitmap)) { return; }
+        var colours = bandPalette(pal);
+        if (buffered()) {
+            mBand.get().setPalette(colours);
+            return;
+        }
+        mBand = Gfx.createBufferedBitmap({
+            :width => width,
+            :height => height - py(bandTop),
+            :palette => colours
+        });
+        if (mBand == null) { return; }
+        var buf = mBand.get();
+        if (buf == null) { mBand = null; return; }
+        var bdc = buf.getDc();
+        bdc.setColor(Gfx.COLOR_TRANSPARENT, Gfx.COLOR_TRANSPARENT);
+        bdc.clear();
+        paintMountain(bdc, colours, py(bandTop));
+    }
+
     function drawMountain(dc, pal) {
+        if (buffered()) {
+            dc.drawBitmap(0, py(bandTop), mBand);
+            return;
+        }
+        paintMountain(dc, bandPalette(pal), 0);
+    }
+
+    // `top` is the pixel row the target starts at: zero for the screen, the
+    // band offset when painting into the buffer.
+    function paintMountain(dc, p, top) {
         var c;
+        dc.setColor(p[2], Gfx.COLOR_TRANSPARENT);
         for (c = 0; c < cols; c += 1) {
             var fr = mFar[c];
-            fill(dc, pal[1], c, fr, 1, rows - fr);
+            dc.fillRectangle(px(c), py(fr) - top, cell, (rows - fr) * cell);
         }
 
         // The Matterhorn's banner cloud, streaming off the summit.
-        drawShape(dc, Art.BANNER, summitCol + 1,
-                  mMain[summitCol] - Art.BANNER_H - 1, pal[0]);
+        paintShape(dc, Art.BANNER, summitCol + 1,
+                   mMain[summitCol] - Art.BANNER_H - 1, p[1], top);
 
+        dc.setColor(p[4], Gfx.COLOR_TRANSPARENT);
         for (c = 0; c < cols; c += 1) {
             var r = mMain[c];
-            fill(dc, pal[3], c, r, 1, rows - r);
-            fill(dc, pal[4], c, r, 1, 1);
+            dc.fillRectangle(px(c), py(r) - top, cell, (rows - r) * cell);
         }
-        drawFaceDetail(dc, pal);
+        dc.setColor(p[5], Gfx.COLOR_TRANSPARENT);
+        for (c = 0; c < cols; c += 1) {
+            dc.fillRectangle(px(c), py(mMain[c]) - top, cell, cell);
+        }
+        paintFaceDetail(dc, p, top);
 
         var floor = (GROUND * rows).toNumber();
         for (var i = 0; i < PINES.size(); i += 1) {
-            drawShape(dc, Art.PINE, PINES[i] * cols / 100,
-                      floor + (i % 3) - 1 - Art.PINE_H, Palette.PINE);
+            paintShape(dc, Art.PINE, PINES[i] * cols / 100,
+                       floor + (i % 3) - 1 - Art.PINE_H, p[6], top);
         }
-        fill(dc, Palette.FLOOR, 0, floor, cols, rows - floor);
-        fill(dc, Palette.scale(pal[3], 7, 10), 0, floor, cols, 1);
+        dc.setColor(p[7], Gfx.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, py(floor) - top, width, (rows - floor) * cell);
+        dc.setColor(p[8], Gfx.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, py(floor) - top, width, cell);
+    }
+
+    function paintShape(dc, runs, col, row, colour, top) {
+        dc.setColor(colour, Gfx.COLOR_TRANSPARENT);
+        for (var i = 0; i < runs.size(); i += 1) {
+            var v = runs[i];
+            dc.fillRectangle(px(col + (v & 0xFF)), py(row + ((v >> 8) & 0xFF)) - top,
+                             ((v >> 16) & 0xFF) * cell, cell);
+        }
     }
 
     // The shading mask is the single most expensive thing on screen. Devices
     // with a tight budget get the mountain without it: same silhouette, same
     // lit ridge, no couloirs. Chosen by annotation in monkey.jungle.
     (:detail)
-    function drawFaceDetail(dc, pal) {
-        drawFace(dc, Art.FACE_LIT, pal[2]);
-        drawFace(dc, Art.FACE_SNOW, pal[4]);
+    function paintFaceDetail(dc, p, top) {
+        paintFace(dc, Art.FACE_LIT, p[3], top);
+        paintFace(dc, Art.FACE_SNOW, p[5], top);
     }
 
     (:lite)
-    function drawFaceDetail(dc, pal) {
+    function paintFaceDetail(dc, p, top) {
     }
 
-    function drawFace(dc, runs, colour) {
+    function paintFace(dc, runs, colour, top) {
         dc.setColor(colour, Gfx.COLOR_TRANSPARENT);
         for (var i = 0; i < runs.size(); i += 1) {
             var v = runs[i];
@@ -323,24 +397,37 @@ module Scene {
             var h = r1 - r0;
             if (w < 1) { w = 1; }
             if (h < 1) { h = 1; }
-            dc.fillRectangle(px(c0), py(r0), w * cell, h * cell);
+            dc.fillRectangle(px(c0), py(r0) - top, w * cell, h * cell);
         }
     }
 
+    // Runs arrive sorted by palette index, so the colour is set once per
+    // colour rather than once per run. On a sprite the size of the climber
+    // that is a hundred calls saved every frame.
     function drawSprite(dc, runs, col, row, palette) {
+        var last = -1;
         for (var i = 0; i < runs.size(); i += 1) {
             var v = runs[i];
-            dc.setColor(palette[(v >> 24) & 0xFF], Gfx.COLOR_TRANSPARENT);
+            var ci = (v >> 24) & 0xFF;
+            if (ci != last) {
+                dc.setColor(palette[ci], Gfx.COLOR_TRANSPARENT);
+                last = ci;
+            }
             dc.fillRectangle(px(col + (v & 0xFF)), py(row + ((v >> 8) & 0xFF)),
                              ((v >> 16) & 0xFF) * cell, cell);
         }
     }
 
     function drawSpriteMirrored(dc, runs, spriteWidth, col, row, palette) {
+        var last = -1;
         for (var i = 0; i < runs.size(); i += 1) {
             var v = runs[i];
             var w = (v >> 16) & 0xFF;
-            dc.setColor(palette[(v >> 24) & 0xFF], Gfx.COLOR_TRANSPARENT);
+            var ci = (v >> 24) & 0xFF;
+            if (ci != last) {
+                dc.setColor(palette[ci], Gfx.COLOR_TRANSPARENT);
+                last = ci;
+            }
             dc.fillRectangle(px(col + spriteWidth - (v & 0xFF) - w),
                              py(row + ((v >> 8) & 0xFF)), w * cell, cell);
         }
@@ -358,7 +445,8 @@ module Scene {
         }
     }
 
-    function drawFlag(dc, frame, palette) {
+    function drawFlag(dc, t, palette) {
+        var frame = t / 280;
         var runs = Art.FLAG_0;
         if (frame % 3 == 1) { runs = Art.FLAG_1; }
         if (frame % 3 == 2) { runs = Art.FLAG_2; }
@@ -366,7 +454,62 @@ module Scene {
                    mMain[summitCol] - Art.FLAG_0_H + 1, palette);
     }
 
-    function drawClimber(dc, progress, palette, second, withPartner, frame) {
+    // The climber is a hundred and thirty rectangles, the most expensive
+    // figure on screen, and he is the same hundred and thirty every time he
+    // takes a pose. Each pose is painted once into its own small bitmap and
+    // blitted after that, which is what makes the axe swing affordable.
+    var mPose = null;
+
+    function poseRuns(i) {
+        if (i == 1) { return Art.CLIMBER_CLIMB; }
+        if (i == 2) { return Art.CLIMBER_SWING; }
+        return Art.CLIMBER_WALK;
+    }
+
+    function forgetPoses() {
+        mPose = null;
+    }
+
+    function pose(i, palette) {
+        if (!(Gfx has :createBufferedBitmap)) { return null; }
+        if (mPose == null) { mPose = [ null, null, null ]; }
+        if (mPose[i] != null && mPose[i].get() != null) { return mPose[i]; }
+        var runs = poseRuns(i);
+        var w = (i == 0) ? Art.CLIMBER_WALK_W : Art.CLIMBER_CLIMB_W;
+        var h = (i == 0) ? Art.CLIMBER_WALK_H : Art.CLIMBER_CLIMB_H;
+        var colours = new [palette.size() + 1];
+        colours[0] = Gfx.COLOR_TRANSPARENT;
+        for (var k = 0; k < palette.size(); k += 1) { colours[k + 1] = palette[k]; }
+        var buf = Gfx.createBufferedBitmap({
+            :width => w * cell, :height => h * cell, :palette => colours
+        });
+        if (buf == null) { return null; }
+        var bmp = buf.get();
+        if (bmp == null) { return null; }
+        var bdc = bmp.getDc();
+        bdc.setColor(Gfx.COLOR_TRANSPARENT, Gfx.COLOR_TRANSPARENT);
+        bdc.clear();
+        paintSprite(bdc, runs, palette);
+        mPose[i] = buf;
+        return buf;
+    }
+
+    // Into a bitmap of its own, so the origin is the sprite's own corner.
+    function paintSprite(dc, runs, palette) {
+        var last = -1;
+        for (var i = 0; i < runs.size(); i += 1) {
+            var v = runs[i];
+            var ci = (v >> 24) & 0xFF;
+            if (ci != last) {
+                dc.setColor(palette[ci], Gfx.COLOR_TRANSPARENT);
+                last = ci;
+            }
+            dc.fillRectangle((v & 0xFF) * cell, ((v >> 8) & 0xFF) * cell,
+                             ((v >> 16) & 0xFF) * cell, cell);
+        }
+    }
+
+    function drawClimber(dc, progress, palette, second, withPartner, t) {
         var climbing = progress >= CLIMB_FROM;
         var col = climberCol(progress);
 
@@ -381,19 +524,68 @@ module Scene {
         }
 
         // On the steep ground he swings the axe; on the approach he bobs with
-        // his stride. Frame zero is the resting pose, which is what the watch
+        // his stride. At rest it is the first pose, which is what the watch
         // shows for the rest of the minute.
-        var beat = frame % 2;
-        var runs = Art.CLIMBER_WALK;
-        var w = Art.CLIMBER_WALK_W;
-        var h = Art.CLIMBER_WALK_H;
+        var beat = (t / 380) % 2;
+        var i = climbing ? (beat == 1 ? 2 : 1) : 0;
+        var w = (i == 0) ? Art.CLIMBER_WALK_W : Art.CLIMBER_CLIMB_W;
+        var h = (i == 0) ? Art.CLIMBER_WALK_H : Art.CLIMBER_CLIMB_H;
         var lift = climbing ? 0 : beat;
-        if (climbing) {
-            runs = beat == 1 ? Art.CLIMBER_SWING : Art.CLIMBER_CLIMB;
-            w = Art.CLIMBER_CLIMB_W;
-            h = Art.CLIMBER_CLIMB_H;
+        var x = col - w / 2;
+        var y = ridgeAt(col) - h + 1 - lift;
+
+        var buf = pose(i, palette);
+        if (buf != null) {
+            dc.drawBitmap(px(x), py(y), buf);
+            return;
         }
-        drawSprite(dc, runs, col - w / 2, ridgeAt(col) - h + 1 - lift, palette);
+        drawSprite(dc, poseRuns(i), x, y, palette);
+    }
+
+    // The clock is the other half of the frame: the big font is drawn twice,
+    // once for the shadow, and that is hundreds of rectangles for a string
+    // that changes once a minute. It gets its own small off-screen bitmap,
+    // repainted only when the time or the colour changes, and blitted after
+    // that. The entrance slide then costs nothing at all.
+    var mClock = null;
+    var mClockFor = null;
+
+    function clockHeight() {
+        return oy + (Art.FONT_BIG_H + 2) * cell;
+    }
+
+    function prepareClock(text, colour) {
+        var key = text + colour.toString();
+        if (key.equals(mClockFor) && mClock != null && mClock.get() != null) {
+            return;
+        }
+        var shadow = Palette.scale(colour, 35, 100);
+        if (mClock == null && (Gfx has :createBufferedBitmap)) {
+            mClock = Gfx.createBufferedBitmap({
+                :width => width,
+                :height => clockHeight(),
+                :palette => [ Gfx.COLOR_TRANSPARENT, colour, shadow ]
+            });
+        }
+        if (mClock == null) { return; }
+        var buf = mClock.get();
+        if (buf == null) { mClock = null; return; }
+        buf.setPalette([ Gfx.COLOR_TRANSPARENT, colour, shadow ]);
+        var bdc = buf.getDc();
+        bdc.setColor(Gfx.COLOR_TRANSPARENT, Gfx.COLOR_TRANSPARENT);
+        bdc.clear();
+        PixelText.centredShadowed(bdc, PixelText.BIG, text, 0, colour, shadow);
+        mClockFor = key;
+    }
+
+    function drawClock(dc, text, colour, row) {
+        prepareClock(text, colour);
+        if (mClock != null && mClock.get() != null) {
+            dc.drawBitmap(0, row * cell, mClock);
+            return;
+        }
+        PixelText.centredShadowed(dc, PixelText.BIG, text, row, colour,
+                                  Palette.scale(colour, 35, 100));
     }
 
     // Battery as a row of segments beside the percentage: they light up to the
