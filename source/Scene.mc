@@ -46,6 +46,24 @@ module Scene {
     // Horizontal offsets of a lightning bolt, one per step down the screen.
     const BOLT = [ 0, 1, 1, 0, 2, 2, 1, 1, 3 ];
 
+    // How long each stepped animation holds a frame. Every one of these is a
+    // multiple of SummitView.FRAME_MS: a step that is not lands on a frame
+    // boundary only some of the time, so the flag holds for one frame, then
+    // two, then one -- irregular movement out of perfectly regular frames,
+    // which is what reads as stutter. Keep them multiples when tuning.
+    const STAR_MS = 200;     // four-step twinkle
+    const FLAG_MS = 300;     // three frames of wave
+    const BEAT_MS = 400;     // the axe swing and the walking bob
+    const DRIFT_MS = 150;    // sideways drift of a falling flake
+
+    // The flash, and how often it comes round.
+    const BOLT_MS = 150;
+    const BOLT_CYCLE_MS = 1350;
+
+    // Rows per column of the line the lit east face falls away along, on the
+    // devices that draw the mountain without its shading mask.
+    const LIT_SLOPE = 3;
+
     var cell = 3;
     var cols = 128;
     var rows = 128;
@@ -116,7 +134,7 @@ module Scene {
     // the wrist came up, so the motion keeps the same speed whatever rate the
     // device manages to redraw at. Asleep t is zero: the resting pose.
     function drawSky(dc, pal, night, t, sky) {
-        var frame = t / 220;
+        var frame = t / STAR_MS;
         fill(dc, Palette.SKY, 0, 0, cols, rows);
 
         var closed = Sky.closedIn(sky);
@@ -151,42 +169,50 @@ module Scene {
 
     // Weather, drawn last so it falls in front of the mountain and the
     // climber. Flakes drift, drops streak; sleet alternates between the two.
-    // Everything is positioned from the frame counter, so it only moves while
-    // the watch is awake and sits still the rest of the time.
+    //
+    // The fall is read straight out of `t`, the milliseconds since the wrist
+    // came up, rather than out of a step counter derived from it. A counter
+    // quantises the fall to its own period and the frame rate then samples
+    // that: the drops advance one frame, hold two, advance one, which is the
+    // one thing on screen that has no reason to be stepped at all. Rates are
+    // percent of the screen height per second. Nothing moves while the watch
+    // is asleep, because t is then zero.
     function drawWeather(dc, pal, sky, t) {
-        var frame = t / 140;
         if (sky == :fog) {
             drawFog(dc, pal);
             return;
         }
         if (sky == :rain || sky == :storm) {
-            drawDrops(dc, frame, 13, false);
-            drawDrops(dc, frame + 37, 13, false);
+            drawDrops(dc, t, 93, 0, false);
+            drawDrops(dc, t, 93, 37, false);
             if (sky == :storm) {
-                drawDrops(dc, frame + 74, 13, false);
+                drawDrops(dc, t, 93, 74, false);
                 drawBolt(dc, t);
             }
             return;
         }
         if (sky == :snow) {
-            drawDrops(dc, frame, 4, true);
-            drawDrops(dc, frame + 37, 5, true);
+            drawDrops(dc, t, 29, 0, true);
+            drawDrops(dc, t, 36, 37, true);
             return;
         }
         if (sky == :sleet) {
-            drawDrops(dc, frame, 8, true);
-            drawDrops(dc, frame + 50, 11, false);
+            drawDrops(dc, t, 57, 0, true);
+            drawDrops(dc, t, 79, 50, false);
         }
     }
 
     // Snow falls as single drifting cells, rain as three-cell streaks.
-    function drawDrops(dc, frame, speed, flakes) {
+    // `phase` offsets one curtain from the next so they do not fall in step.
+    function drawDrops(dc, t, rate, phase, flakes) {
         dc.setColor(flakes ? Palette.SNOWFALL : Palette.RAIN, Gfx.COLOR_TRANSPARENT);
         var h = flakes ? cell : cell * 3;
+        var fall = phase + t * rate / 1000;
+        var drift = phase + t / DRIFT_MS;
         for (var i = 0; i < DROPS.size(); i += 2) {
             var x = DROPS[i] * cols / 100;
-            if (flakes) { x += ((frame + i) % 3) - 1; }
-            var y = ((DROPS[i + 1] + frame * speed) % 100) * rows / 100;
+            if (flakes) { x += ((drift + i) % 3) - 1; }
+            var y = ((DROPS[i + 1] + fall) % 100) * rows / 100;
             dc.fillRectangle(px(x), py(y), cell, h);
         }
     }
@@ -207,10 +233,15 @@ module Scene {
         }
     }
 
-    // Only while the watch is awake: frame 0 is the resting state, and a bolt
-    // frozen on screen for a minute would read as part of the mountain.
+    // Only while the watch is awake: t of zero is the resting state, and a
+    // bolt frozen on screen for a minute would read as part of the mountain.
+    //
+    // The flash is a window of time, not one step of a counter. Testing
+    // (t / 120) % 11 for equality asks a frame to land inside one particular
+    // 120ms step out of eleven, and frames land when the device can afford
+    // them: the bolt fired at random, or never.
     function drawBolt(dc, t) {
-        if (t == 0 || (t / 120) % 11 != 0) { return; }
+        if (t < BOLT_MS || (t % BOLT_CYCLE_MS) >= BOLT_MS) { return; }
         var col = summitCol - 16;
         // Below the clock and above the ridge: the only clear strip of sky.
         var row = (0.30 * rows).toNumber();
@@ -220,15 +251,18 @@ module Scene {
         }
     }
 
-    // Runs are packed one per Number: x | y<<8 | w<<16 | paletteIndex<<24.
+    // Rectangles are packed one per Number:
+    // x | y<<8 | w<<16 | paletteIndex<<24 | (height - 1)<<28.
 
-    // Paints every run of a sprite in one colour, ignoring its palette indices.
+    // Paints every rectangle of a sprite in one colour, ignoring its palette
+    // indices.
     function drawShape(dc, runs, col, row, colour) {
         dc.setColor(colour, Gfx.COLOR_TRANSPARENT);
         for (var i = 0; i < runs.size(); i += 1) {
             var v = runs[i];
             dc.fillRectangle(px(col + (v & 0xFF)), py(row + ((v >> 8) & 0xFF)),
-                             ((v >> 16) & 0xFF) * cell, cell);
+                             ((v >> 16) & 0xFF) * cell,
+                             (((v >> 28) & 0xF) + 1) * cell);
         }
     }
 
@@ -366,7 +400,8 @@ module Scene {
         for (var i = 0; i < runs.size(); i += 1) {
             var v = runs[i];
             dc.fillRectangle(px(col + (v & 0xFF)), py(row + ((v >> 8) & 0xFF)) - top,
-                             ((v >> 16) & 0xFF) * cell, cell);
+                             ((v >> 16) & 0xFF) * cell,
+                             (((v >> 28) & 0xF) + 1) * cell);
         }
     }
 
@@ -379,8 +414,39 @@ module Scene {
         paintFace(dc, Art.FACE_SNOW, p[5], top);
     }
 
+    // Without the mask the mountain is one flat colour and the Matterhorn
+    // stops looking like the Matterhorn: a grey lump with a white outline.
+    // These two give it back the snow cap and the lit east face out of the
+    // ridge array the module already has, at two fills a column against the
+    // mask's 245 rectangles.
     (:lite)
     function paintFaceDetail(dc, p, top) {
+        var summit = mMain[summitCol];
+        var snowline = summit + bandRows * 28 / 100;
+
+        // The lit east face: the wedge between the ridge and a line falling
+        // away from the summit at three rows a column. A plain fill to the
+        // east of the summit instead rules a straight vertical seam down the
+        // whole mountain, which reads as a seam and not as a face.
+        dc.setColor(p[3], Gfx.COLOR_TRANSPARENT);
+        for (var c = summitCol; c < cols; c += 1) {
+            var lr = mMain[c];
+            var limit = summit + (c - summitCol) * LIT_SLOPE;
+            if (lr >= limit) { continue; }
+            dc.fillRectangle(px(c), py(lr) - top, cell, (limit - lr) * cell);
+        }
+
+        // Snow, deepest at the summit and gone by the snowline. Three
+        // quarters of the way down plus a cell of wobble, so the lower edge
+        // follows the ridge instead of ruling a straight line across it.
+        dc.setColor(p[5], Gfx.COLOR_TRANSPARENT);
+        for (var k = 0; k < cols; k += 1) {
+            var r = mMain[k];
+            if (r >= snowline) { continue; }
+            var d = (snowline - r) * 3 / 4 + (k % 3);
+            if (d < 1) { d = 1; }
+            dc.fillRectangle(px(k), py(r) - top, cell, d * cell);
+        }
     }
 
     function paintFace(dc, runs, colour, top) {
@@ -401,20 +467,21 @@ module Scene {
         }
     }
 
-    // Runs arrive sorted by palette index, so the colour is set once per
-    // colour rather than once per run. On a sprite the size of the climber
-    // that is a hundred calls saved every frame.
+    // Rectangles arrive sorted by palette index, so the colour is set once
+    // per colour rather than once per rectangle. Between that and the merge,
+    // the climber costs 74 draw calls where he used to cost 262.
     function drawSprite(dc, runs, col, row, palette) {
         var last = -1;
         for (var i = 0; i < runs.size(); i += 1) {
             var v = runs[i];
-            var ci = (v >> 24) & 0xFF;
+            var ci = (v >> 24) & 0xF;
             if (ci != last) {
                 dc.setColor(palette[ci], Gfx.COLOR_TRANSPARENT);
                 last = ci;
             }
             dc.fillRectangle(px(col + (v & 0xFF)), py(row + ((v >> 8) & 0xFF)),
-                             ((v >> 16) & 0xFF) * cell, cell);
+                             ((v >> 16) & 0xFF) * cell,
+                             (((v >> 28) & 0xF) + 1) * cell);
         }
     }
 
@@ -423,13 +490,14 @@ module Scene {
         for (var i = 0; i < runs.size(); i += 1) {
             var v = runs[i];
             var w = (v >> 16) & 0xFF;
-            var ci = (v >> 24) & 0xFF;
+            var ci = (v >> 24) & 0xF;
             if (ci != last) {
                 dc.setColor(palette[ci], Gfx.COLOR_TRANSPARENT);
                 last = ci;
             }
             dc.fillRectangle(px(col + spriteWidth - (v & 0xFF) - w),
-                             py(row + ((v >> 8) & 0xFF)), w * cell, cell);
+                             py(row + ((v >> 8) & 0xFF)), w * cell,
+                             (((v >> 28) & 0xF) + 1) * cell);
         }
     }
 
@@ -439,74 +507,20 @@ module Scene {
         dc.setColor(colour, Gfx.COLOR_TRANSPARENT);
         for (var i = 0; i < runs.size(); i += 1) {
             var v = runs[i];
-            if (((v >> 24) & 0xFF) != 0) { continue; }
+            if (((v >> 24) & 0xF) != 0) { continue; }
             dc.fillRectangle(px(col + (v & 0xFF)), py(row + ((v >> 8) & 0xFF)),
-                             ((v >> 16) & 0xFF) * cell, cell);
+                             ((v >> 16) & 0xFF) * cell,
+                             (((v >> 28) & 0xF) + 1) * cell);
         }
     }
 
     function drawFlag(dc, t, palette) {
-        var frame = t / 280;
+        var frame = t / FLAG_MS;
         var runs = Art.FLAG_0;
         if (frame % 3 == 1) { runs = Art.FLAG_1; }
         if (frame % 3 == 2) { runs = Art.FLAG_2; }
         drawSprite(dc, runs, summitCol - 1,
                    mMain[summitCol] - Art.FLAG_0_H + 1, palette);
-    }
-
-    // The climber is a hundred and thirty rectangles, the most expensive
-    // figure on screen, and he is the same hundred and thirty every time he
-    // takes a pose. Each pose is painted once into its own small bitmap and
-    // blitted after that, which is what makes the axe swing affordable.
-    var mPose = null;
-
-    function poseRuns(i) {
-        if (i == 1) { return Art.CLIMBER_CLIMB; }
-        if (i == 2) { return Art.CLIMBER_SWING; }
-        return Art.CLIMBER_WALK;
-    }
-
-    function forgetPoses() {
-        mPose = null;
-    }
-
-    function pose(i, palette) {
-        if (!(Gfx has :createBufferedBitmap)) { return null; }
-        if (mPose == null) { mPose = [ null, null, null ]; }
-        if (mPose[i] != null && mPose[i].get() != null) { return mPose[i]; }
-        var runs = poseRuns(i);
-        var w = (i == 0) ? Art.CLIMBER_WALK_W : Art.CLIMBER_CLIMB_W;
-        var h = (i == 0) ? Art.CLIMBER_WALK_H : Art.CLIMBER_CLIMB_H;
-        var colours = new [palette.size() + 1];
-        colours[0] = Gfx.COLOR_TRANSPARENT;
-        for (var k = 0; k < palette.size(); k += 1) { colours[k + 1] = palette[k]; }
-        var buf = Gfx.createBufferedBitmap({
-            :width => w * cell, :height => h * cell, :palette => colours
-        });
-        if (buf == null) { return null; }
-        var bmp = buf.get();
-        if (bmp == null) { return null; }
-        var bdc = bmp.getDc();
-        bdc.setColor(Gfx.COLOR_TRANSPARENT, Gfx.COLOR_TRANSPARENT);
-        bdc.clear();
-        paintSprite(bdc, runs, palette);
-        mPose[i] = buf;
-        return buf;
-    }
-
-    // Into a bitmap of its own, so the origin is the sprite's own corner.
-    function paintSprite(dc, runs, palette) {
-        var last = -1;
-        for (var i = 0; i < runs.size(); i += 1) {
-            var v = runs[i];
-            var ci = (v >> 24) & 0xFF;
-            if (ci != last) {
-                dc.setColor(palette[ci], Gfx.COLOR_TRANSPARENT);
-                last = ci;
-            }
-            dc.fillRectangle((v & 0xFF) * cell, ((v >> 8) & 0xFF) * cell,
-                             ((v >> 16) & 0xFF) * cell, cell);
-        }
     }
 
     function drawClimber(dc, progress, palette, second, withPartner, t) {
@@ -524,22 +538,25 @@ module Scene {
         }
 
         // On the steep ground he swings the axe; on the approach he bobs with
-        // his stride. At rest it is the first pose, which is what the watch
+        // his stride. At rest it is the resting pose, which is what the watch
         // shows for the rest of the minute.
-        var beat = (t / 380) % 2;
-        var i = climbing ? (beat == 1 ? 2 : 1) : 0;
-        var w = (i == 0) ? Art.CLIMBER_WALK_W : Art.CLIMBER_CLIMB_W;
-        var h = (i == 0) ? Art.CLIMBER_WALK_H : Art.CLIMBER_CLIMB_H;
+        //
+        // He is drawn run by run rather than from an off-screen bitmap like
+        // the mountain and the clock: his palette is sixteen colours, and a
+        // buffer that wide came out on real hardware with a border around it
+        // that the simulator never showed. A hundred and thirty rectangles is
+        // a price worth paying for a climber that is the right shape.
+        var beat = (t / BEAT_MS) % 2;
+        var runs = Art.CLIMBER_WALK;
+        var w = Art.CLIMBER_WALK_W;
+        var h = Art.CLIMBER_WALK_H;
         var lift = climbing ? 0 : beat;
-        var x = col - w / 2;
-        var y = ridgeAt(col) - h + 1 - lift;
-
-        var buf = pose(i, palette);
-        if (buf != null) {
-            dc.drawBitmap(px(x), py(y), buf);
-            return;
+        if (climbing) {
+            runs = beat == 1 ? Art.CLIMBER_SWING : Art.CLIMBER_CLIMB;
+            w = Art.CLIMBER_CLIMB_W;
+            h = Art.CLIMBER_CLIMB_H;
         }
-        drawSprite(dc, poseRuns(i), x, y, palette);
+        drawSprite(dc, runs, col - w / 2, ridgeAt(col) - h + 1 - lift, palette);
     }
 
     // The clock is the other half of the frame: the big font is drawn twice,

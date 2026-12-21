@@ -18,14 +18,16 @@ class SummitView extends Ui.WatchFace {
     hidden var mElapsed = 0;
 
     // The system draws a watch face once a second on its own. A timer in high
-    // power gets us more than that, but how many more depends entirely on how
-    // long a frame takes on this particular device, which is not something to
-    // guess at from a desk: it is measured here, on the first frames of the
-    // first wrist raise, and the timer is set to leave the CPU idle two thirds
-    // of the time.
+    // power gets more than that for the ten seconds or so the wrist is up,
+    // and the period is fixed: see FRAME_MS.
     hidden var mTimer = null;
-    hidden var mPeriod = 0;      // what a frame says we can afford
-    hidden var mRunning = 0;     // what the timer is actually set to
+
+    // True on a device that cannot hold the mountain in an off-screen bitmap,
+    // which then has to repaint it -- around a thousand draw calls -- in every
+    // frame. createBufferedBitmap arrived in Connect IQ 4.0 and this app goes
+    // back to 3.1, so that is a third of the device list, and they are the
+    // same slow devices the watchdog was tripping on. They get a slower rate.
+    hidden var mSlow = false;
 
     // Settings resolved into colours once, not on every draw.
     hidden var mSprites = null;
@@ -43,12 +45,31 @@ class SummitView extends Ui.WatchFace {
     hidden var mPhase = null;
     hidden var mPal = null;
 
+    // The clock and the date are the same string for a whole minute, and
+    // building them is not free: Gregorian.info, a handful of string
+    // concatenations and, for the date, a scan of every character against the
+    // pixel font. Twenty times a second that is the most expensive thing in
+    // the frame and all of it garbage.
+    hidden var mTextMinute = -1;
+    hidden var mClockText = null;
+    hidden var mDateText = null;
+
+    // The data fields are system calls -- the forecast, the activity monitor,
+    // the heart rate history, the battery -- and none of them changes more
+    // than once a second. Read once a second, kept as strings.
+    hidden var mFieldSecond = -1;
+    hidden var mLeftText = null;
+    hidden var mRightText = null;
+    hidden var mBatteryText = null;
+    hidden var mBatteryLevel = 0;
+
     function initialize() {
         WatchFace.initialize();
         var settings = System.getDeviceSettings();
         if (settings has :requiresBurnInProtection) {
             mBurnInProtect = settings.requiresBurnInProtection;
         }
+        mSlow = !(Gfx has :createBufferedBitmap);
         readSettings();
     }
 
@@ -63,7 +84,28 @@ class SummitView extends Ui.WatchFace {
         mFieldRight = setting("fieldRight", 2);
         mWeatherOn = setting("weatherEffects", true);
         mSkyMinute = -1;
-        Scene.forgetPoses();
+        mTextMinute = -1;
+        mFieldSecond = -1;
+    }
+
+    // Once a minute.
+    hidden function readText() {
+        var minute = System.getClockTime().min;
+        if (minute == mTextMinute && mClockText != null) { return; }
+        mTextMinute = minute;
+        mClockText = clockLine();
+        mDateText = dateLine();
+    }
+
+    // Once a second.
+    hidden function readFields() {
+        var second = System.getTimer() / 1000;
+        if (second == mFieldSecond) { return; }
+        mFieldSecond = second;
+        mBatteryLevel = System.getSystemStats().battery.toNumber();
+        mBatteryText = mBatteryLevel.format("%d") + "%";
+        mLeftText = field(mFieldLeft);
+        mRightText = field(mFieldRight);
     }
 
     function onLayout(dc) {
@@ -76,12 +118,24 @@ class SummitView extends Ui.WatchFace {
         onExitSleep();
     }
 
+    // onShow fires on every show, not only on a wake, so the entrance clock is
+    // only restarted when the face was actually asleep: restarting it in the
+    // middle of the wake window replays the entrance from the top.
     function onExitSleep() {
+        if (mLowPower || mTimer == null) {
+            mWokeAt = System.getTimer();
+            mElapsed = 0;
+            mFieldSecond = -1;
+        }
         mLowPower = false;
-        mWokeAt = System.getTimer();
-        mElapsed = 0;
-        startTimer(mPeriod == 0 ? MIN_PERIOD : mPeriod);
+        startTimer();
         Ui.requestUpdate();
+    }
+
+    // A timer left running behind a widget is a flat battery for nothing: the
+    // face is not on screen to animate.
+    function onHide() {
+        stopTimer();
     }
 
     // A timer left running in low power is a flat battery, and the system
@@ -93,16 +147,17 @@ class SummitView extends Ui.WatchFace {
         Ui.requestUpdate();
     }
 
-    hidden function startTimer(period) {
-        stopTimer();
-        if (period <= 0 || period >= MAX_PERIOD) { return; }
-        mRunning = period;
+    // Started once per wake window and never restarted inside it. Restarting a
+    // Timer resets its phase, so the frame in flight is either dropped or
+    // served twice, and a face that re-tunes its period mid-window spends the
+    // window stuttering.
+    hidden function startTimer() {
+        if (mTimer != null) { return; }
         mTimer = new Timer.Timer();
-        mTimer.start(method(:onTick), period, true);
+        mTimer.start(method(:onTick), mSlow ? SLOW_FRAME_MS : FRAME_MS, true);
     }
 
     hidden function stopTimer() {
-        mRunning = 0;
         if (mTimer != null) {
             mTimer.stop();
             mTimer = null;
@@ -115,13 +170,31 @@ class SummitView extends Ui.WatchFace {
         Ui.requestUpdate();
     }
 
-    // The entrance is worth real frames; the rest of the window is not. Once
-    // it has played, the rate drops to something that still carries the stars
-    // and the axe without spending the whole wake window redrawing.
-    const ENTRANCE_MS = 900;
-    const IDLE_PERIOD = 200;
-    const MIN_PERIOD = 50;
-    const MAX_PERIOD = 1000;
+    // One rate for the whole wake window, fixed, 50ms: twenty frames a second
+    // is what the platform offers a watch face in high power and what the rest
+    // of the store's animated faces ask for.
+    //
+    // An earlier version measured every frame and set the timer to three times
+    // what it cost. That was wrong twice over. System.getTimer() around the
+    // draw measures virtual-machine time, and on a watch face the flush to the
+    // display costs an order of magnitude more than the draw calls do, so the
+    // estimate was reading noise; and a period that keeps changing keeps
+    // restarting the Timer. Worse, the once-a-minute frame that repaints the
+    // mountain band is an expensive frame by design, and the pacer answered it
+    // by clamping to a whole second and then crawling back 12% a frame -- so
+    // once a minute the animation stalled for several seconds. Those stalls
+    // were the stutter.
+    //
+    // Nothing here depends on the rate being met. Every element is positioned
+    // from the milliseconds since the wrist came up, so a device that cannot
+    // hold 20fps shows fewer frames of the same movement, which is the point
+    // of asking at a fixed rate and not caring whether every ask lands.
+    const FRAME_MS = 50;
+
+    // What a device without off-screen bitmaps gets instead. Still fixed, still
+    // a multiple of nothing it has to hit, and still slow enough that the
+    // mountain repaint has the frame to itself.
+    const SLOW_FRAME_MS = 250;
 
     function onUpdate(dc) {
         if (dc has :setAntiAlias) {
@@ -135,39 +208,17 @@ class SummitView extends Ui.WatchFace {
             return;
         }
 
-        var t0 = System.getTimer();
-        mElapsed = mLowPower ? 0 : t0 - mWokeAt;
+        mElapsed = mLowPower ? 0 : System.getTimer() - mWokeAt;
         drawFull(dc, st);
-        if (mLowPower) { return; }
-        pace(System.getTimer() - t0);
-    }
 
-    // Three times the cost of a frame, so the CPU is idle two thirds of the
-    // time: the rate is whatever that works out to on this watch. A slow frame
-    // is believed immediately and a fast one only pulls the rate back up a
-    // little, so the face settles on something it can hold rather than
-    // oscillating around a frame that was cheap by luck.
-    //
-    // The entrance is worth real frames; the rest of the wake window is not,
-    // and runs slower.
-    hidden function pace(cost) {
-        var want = cost * 3;
-        if (want < MIN_PERIOD) { want = MIN_PERIOD; }
-        if (want > MAX_PERIOD) { want = MAX_PERIOD; }
-        if (want > mPeriod) {
-            mPeriod = want;
-        } else {
-            mPeriod -= (mPeriod - want) / 8;
-        }
-
-        var target = mPeriod;
-        if (mElapsed > ENTRANCE_MS && target < IDLE_PERIOD) {
-            target = IDLE_PERIOD;
-        }
-        // Restarting the timer on every small drift would cost more than it
-        // saves: only a real change is worth acting on.
-        if (mRunning == 0 || target > mRunning * 5 / 4 || target * 5 / 4 < mRunning) {
-            startTimer(target);
+        // The buffer can also simply fail to allocate on a device that has the
+        // call, and then the mountain is in every frame just the same. Checked
+        // after the first draw, because that is what creates it, and latching:
+        // a rate that can go back up is a rate that oscillates.
+        if (!mSlow && !Scene.buffered()) {
+            mSlow = true;
+            stopTimer();
+            startTimer();
         }
     }
 
@@ -184,6 +235,8 @@ class SummitView extends Ui.WatchFace {
     }
 
     hidden function drawFull(dc, st) {
+        readText();
+        readFields();
         var progress = st[:progress];
         var night = (st[:phase] == :night);
         var pal = palette(st[:phase]);
@@ -210,23 +263,22 @@ class SummitView extends Ui.WatchFace {
         var dateIn = ease(120, 360);
         var fieldIn = ease(220, 380);
 
-        Scene.drawClock(dc, clockLine(), mClockColour,
+        Scene.drawClock(dc, mClockText, mClockColour,
                         clockRow - 5 * (100 - clockIn) / 100);
         if (dateIn > 0) {
-            PixelText.centred(dc, small, dateLine(),
+            PixelText.centred(dc, small, mDateText,
                               dateRow - 4 * (100 - dateIn) / 100, Palette.TEXT);
         }
         if (fieldIn > 0) {
             var slide = 8 * (100 - fieldIn) / 100;
-            var left = field(mFieldLeft);
-            if (left != null) {
-                PixelText.draw(dc, small, left, (Scene.cols * 0.20).toNumber() - slide,
+            if (mLeftText != null) {
+                PixelText.draw(dc, small, mLeftText,
+                               (Scene.cols * 0.20).toNumber() - slide,
                                row, Palette.TEXT);
             }
-            var right = field(mFieldRight);
-            if (right != null) {
-                var w = PixelText.width(small[0], small[1], right);
-                PixelText.draw(dc, small, right,
+            if (mRightText != null) {
+                var w = PixelText.width(small[0], small[1], mRightText);
+                PixelText.draw(dc, small, mRightText,
                                (Scene.cols * 0.80).toNumber() - w + slide, row,
                                Palette.TEXT);
             }
@@ -234,13 +286,12 @@ class SummitView extends Ui.WatchFace {
 
         // Segments and percentage centred as one group, so the pair stays put
         // whatever the number reads.
-        var battery = System.getSystemStats().battery.toNumber();
-        var text = batteryLine();
-        var tw = PixelText.width(small[0], small[1], text);
+        var tw = PixelText.width(small[0], small[1], mBatteryText);
         var c0 = (Scene.cols - (Scene.SEGMENT_W + 4 + tw)) / 2;
         var battRow = (Scene.rows * 0.905).toNumber();
-        Scene.drawSegments(dc, c0, battRow + 2, battery, ease(260, 560));
-        PixelText.draw(dc, small, text, c0 + Scene.SEGMENT_W + 4, battRow, Palette.TEXT);
+        Scene.drawSegments(dc, c0, battRow + 2, mBatteryLevel, ease(260, 560));
+        PixelText.draw(dc, small, mBatteryText, c0 + Scene.SEGMENT_W + 4, battRow,
+                       Palette.TEXT);
     }
 
     // Reading the forecast every second would be wasted work: it changes on
@@ -249,8 +300,15 @@ class SummitView extends Ui.WatchFace {
         var minute = System.getClockTime().min;
         if (minute != mSkyMinute) {
             mSkyMinute = minute;
-            mSky = mWeatherOn ? Sky.current() : :clear;
-            mPhase = null;
+            var sky = mWeatherOn ? Sky.current() : :clear;
+            // Only a real change is worth invalidating for. Dropping the
+            // palette every minute whether the forecast had moved or not
+            // repainted the mountain band -- a thousand draw calls -- inside
+            // an animation frame, once a minute, for nothing.
+            if (sky != mSky) {
+                mSky = sky;
+                mPhase = null;
+            }
         }
         if (phase != mPhase || mPal == null) {
             mPhase = phase;

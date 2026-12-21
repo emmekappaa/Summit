@@ -73,6 +73,31 @@ def runs(rows):
     return out
 
 
+def rects(rows):
+    """Merge the run-length rows into 2D rectangles -> [(x, y, w, h, ci)].
+
+    A run that repeats on the next row at the same place and colour is the
+    same rectangle, and one rectangle is one draw call instead of two. The
+    height goes in three bits of the packed Number, so a rectangle stops at
+    eight rows: a fourth bit would push the literal past the signed 32-bit
+    range Monkey C allows.
+    """
+    pending = {}
+    out = []
+    for (x, y, w, ci) in runs(rows):
+        key = (x, w, ci)
+        open_rect = pending.get(key)
+        if open_rect is not None and open_rect[1] + open_rect[3] == y \
+                and open_rect[3] < 8:
+            open_rect[3] += 1
+            continue
+        if open_rect is not None:
+            out.append(open_rect)
+        pending[key] = [x, y, w, 1, ci]
+    out += pending.values()
+    return [tuple(r) for r in out]
+
+
 def size(rows):
     return len(rows[0]), len(rows)
 

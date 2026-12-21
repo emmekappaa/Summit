@@ -184,15 +184,34 @@ def damp_phase(pal, percent):
     return out
 
 
-def draw_drops(d, g, frame, speed, flakes):
-    """Snow falls as single drifting cells, rain as two-cell streaks."""
+# The wake window, mirroring SummitView and Scene. Every stepped period is a
+# multiple of the frame period, so a step always lands on a frame boundary.
+FRAME_MS = 50
+STAR_MS = 200
+FLAG_MS = 300
+BEAT_MS = 400
+DRIFT_MS = 150
+BOLT_MS = 150
+BOLT_CYCLE_MS = 1350
+LIT_SLOPE = 3
+
+
+def draw_drops(d, g, t, rate, phase, flakes):
+    """Snow falls as single drifting cells, rain as two-cell streaks.
+
+    The fall comes straight out of the milliseconds, not out of a step counter
+    derived from them; `rate` is percent of the screen height per second and
+    `phase` offsets one curtain from the next. Mirrors Scene.drawDrops.
+    """
     colour = SNOWFALL if flakes else RAIN
     h = 1 if flakes else 3
+    fall = phase + t * rate // 1000
+    drift = phase + t // DRIFT_MS
     for i in range(0, len(DROPS), 2):
         x = DROPS[i] * g.cols // 100
         if flakes:
-            x += ((frame + i) % 3) - 1
-        y = ((DROPS[i + 1] + frame * speed) % 100) * g.rows // 100
+            x += ((drift + i) % 3) - 1
+        y = ((DROPS[i + 1] + fall) % 100) * g.rows // 100
         cellrect(d, g, colour, x, y, 1, h)
 
 
@@ -205,26 +224,27 @@ def draw_fog(d, g, pal):
     draw_clouds(d, g, colour, [(fx, fy, "b") for fx, fy in WISPS])
 
 
-def draw_weather(d, g, pal, sky, frame):
+def draw_weather(d, g, pal, sky, t):
     """Drawn last, so it falls in front of the mountain and the climber."""
     if sky == "fog":
         draw_fog(d, g, pal)
     elif sky in ("rain", "storm"):
-        draw_drops(d, g, frame, 13, False)
-        draw_drops(d, g, frame + 37, 13, False)
+        draw_drops(d, g, t, 93, 0, False)
+        draw_drops(d, g, t, 93, 37, False)
         if sky == "storm":
-            draw_drops(d, g, frame + 74, 13, False)
-            if frame and frame % 7 == 0:
+            draw_drops(d, g, t, 93, 74, False)
+            # A window of time, not one step of a counter: see Scene.drawBolt.
+            if t >= BOLT_MS and t % BOLT_CYCLE_MS < BOLT_MS:
                 col = int(0.5235 * g.cols) - 16
                 row = int(0.30 * g.rows)
                 for i, dx in enumerate(BOLT):
                     cellrect(d, g, BOLT_COLOUR, col + dx, row + i * 2, 1, 2)
     elif sky == "snow":
-        draw_drops(d, g, frame, 4, True)
-        draw_drops(d, g, frame + 37, 5, True)
+        draw_drops(d, g, t, 29, 0, True)
+        draw_drops(d, g, t, 36, 37, True)
     elif sky == "sleet":
-        draw_drops(d, g, frame, 8, True)
-        draw_drops(d, g, frame + 50, 11, False)
+        draw_drops(d, g, t, 57, 0, True)
+        draw_drops(d, g, t, 79, 50, False)
 
 
 def draw_rope(d, g, wx, wy, ax, ay, palette, sag=4.0):
@@ -306,7 +326,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
         # Each star runs its own four-step cycle: out, dim, bright, dim. On
         # different offsets, so the sky shimmers instead of blinking in step.
         for i in range(0, len(STARS), 2):
-            step = (elapsed // 220 + i) % 4
+            step = (elapsed // STAR_MS + i) % 4
             if step == 0:
                 continue
             cellrect(d, g, 0xC8D4E4 if step == 2 else STAR_DIM,
@@ -350,16 +370,33 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
         # One lit cell along the ridge line: the sun catching the edge.
         cellrect(d, g, pal["snow"], c, r, 1, 1)
 
-    # Sunlit rock first, then snow and ice over it. Devices with a tight
-    # budget get the silhouette without it: the `(:lite)` build.
-    for char, colour in (("L", pal["lit"]), ("W", pal["snow"])) if detail else ():
-        mask, mw, mh = artlib.load_mask("face_mask.txt", char)
-        for mx, my, mrun in mask:
-            c0 = mx * g.cols // mw
-            c1 = (mx + mrun) * g.cols // mw
-            r0 = g.band_top + my * g.band_rows // mh
-            r1 = g.band_top + (my + 1) * g.band_rows // mh
-            cellrect(d, g, colour, c0, r0, max(1, c1 - c0), max(1, r1 - r0))
+    # Sunlit rock first, then snow and ice over it. Devices with a tight budget
+    # get the `(:lite)` build instead: no mask, but the snow cap and the lit
+    # east face off the ridge array, which is what keeps the Matterhorn from
+    # reading as a grey lump. Mirrors Scene.paintFaceDetail in both variants.
+    if detail:
+        for char, colour in (("L", pal["lit"]), ("W", pal["snow"])):
+            mask, mw, mh = artlib.load_mask("face_mask.txt", char)
+            for mx, my, mrun in mask:
+                c0 = mx * g.cols // mw
+                c1 = (mx + mrun) * g.cols // mw
+                r0 = g.band_top + my * g.band_rows // mh
+                r1 = g.band_top + (my + 1) * g.band_rows // mh
+                cellrect(d, g, colour, c0, r0, max(1, c1 - c0), max(1, r1 - r0))
+    else:
+        snowline = summit_row + g.band_rows * 28 // 100
+        for c in range(summit_col, g.cols):
+            r = g.ridge(main, c)
+            limit = summit_row + (c - summit_col) * LIT_SLOPE
+            if r >= limit:
+                continue
+            cellrect(d, g, pal["lit"], c, r, 1, limit - r)
+        for c in range(g.cols):
+            r = g.ridge(main, c)
+            if r >= snowline:
+                continue
+            depth = max(1, (snowline - r) * 3 // 4 + (c % 3))
+            cellrect(d, g, pal["snow"], c, r, 1, depth)
 
     pine = artlib.load("pine.txt")
     pine_runs = artlib.runs(pine)
@@ -376,7 +413,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     palette = palette_of(jacket, rope)
 
     # Anchored on the pole column so the flag meets the rock.
-    flag = artlib.load("flag_%d.txt" % ((elapsed // 280) % 3))
+    flag = artlib.load("flag_%d.txt" % ((elapsed // FLAG_MS) % 3))
     fw, fh = artlib.size(flag)
     draw_sprite(d, g, artlib.runs(flag), summit_col - 1,
                 g.ridge(main, summit_col) - fh + 1, palette)
@@ -389,7 +426,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
 
     # On the steep ground he swings the axe; on the approach he bobs with his
     # stride. Frame zero is the resting pose.
-    beat = (elapsed // 380) % 2
+    beat = (elapsed // BEAT_MS) % 2
     climbing = progress >= CLIMB_FROM
     if climbing:
         climber = artlib.load("climber_swing.txt" if beat else "climber_climb.txt")
@@ -417,7 +454,7 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     draw_sprite(d, g, artlib.runs(climber), col - cw // 2,
                 g.ridge(main, col) - ch + 1 - lift, palette)
 
-    draw_weather(d, g, pal, sky, elapsed // 140)
+    draw_weather(d, g, pal, sky, elapsed)
 
     big = artlib.load_font("font_big.txt")
     small = artlib.load_font("font_small.txt")
@@ -471,15 +508,23 @@ SHOTS = [
 ]
 
 
-# The wake window as the watch plays it: the entrance at the rate the pacer
-# settles on, then the slower ambient rate for the rest.
-AWAKE_MS = [t for t in range(0, 900, 60)] + [t for t in range(900, 3000, 200)]
+# The wake window as the watch plays it: one fixed rate throughout, sampled on
+# the frame boundaries the watch itself draws on.
+AWAKE_MS = [t for t in range(0, 4000, FRAME_MS)]
+
+# GIFs cannot hold 20fps -- most viewers clamp anything under 20ms a frame to
+# 100ms and the animation then plays at a fifth speed -- so the preview is
+# written at every GIF_EVERY'th frame and held for that many frame periods,
+# which is real time. 100ms a frame is the fastest a GIF reliably plays.
+GIF_EVERY = 100 // FRAME_MS
+GIF_MS = FRAME_MS * GIF_EVERY
 
 
 def animate(size, phase, progress, clock, date, sky="clear", detail=True):
     """A GIF of what the face does in the seconds after a wrist raise."""
     return [render(size, phase, progress, clock, date, t=t, sky=sky,
-                   detail=detail, entered=False) for t in AWAKE_MS]
+                   detail=detail, entered=False)
+            for t in AWAKE_MS[::GIF_EVERY]]
 
 
 # One per state the forecast can put the scene in.
@@ -515,7 +560,7 @@ def main():
             gif[0].convert("P").save(outdir / ("weather-%s-%d.gif" % (sky, args.size)),
                                      save_all=True,
                                      append_images=[f.convert("P") for f in gif[1:]],
-                                     duration=450, loop=0)
+                                     duration=GIF_MS, loop=0)
         cols = 4
         rows = -(-len(tiles) // cols)
         sheet = Image.new("RGBA", (args.size * cols, args.size * rows), (18, 18, 18, 255))
@@ -544,7 +589,7 @@ def main():
         path = outdir / ("awake-%s-%d.gif" % (name, args.size))
         gif[0].convert("P").save(path, save_all=True,
                                  append_images=[f.convert("P") for f in gif[1:]],
-                                 duration=450, loop=0)
+                                 duration=GIF_MS, loop=0)
         print("wrote", path)
 
 

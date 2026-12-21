@@ -34,22 +34,28 @@ def arr(name, values):
     return "    const %s = [ %s ];\n" % (name, ", ".join(str(v) for v in values))
 
 
-def pack(x, y, w, ci=0):
-    """One Number per run instead of three or four.
+def pack(x, y, w, ci=0, h=1):
+    """One Number per rectangle instead of four or five.
 
-    Every field fits in a byte, and the arrays are the bulk of the app's
-    memory, so this is the difference between running and not running on a
-    96KB device.
+    x, y and w take a byte each, the palette index four bits and the height
+    three; the top bit stays clear so the literal fits in a signed Number.
+    The arrays are the bulk of the app's memory, so this is the difference
+    between running and not running on a 96KB device.
     """
-    return x | (y << 8) | (w << 16) | (ci << 24)
+    if ci > 15 or h > 8:
+        raise ValueError("palette index %d, height %d will not fit" % (ci, h))
+    return x | (y << 8) | (w << 16) | (ci << 24) | ((h - 1) << 28)
 
 
 def sprite(const, filename):
     rows = artlib.load(filename)
     w, h = artlib.size(rows)
-    # Sorted by palette index so a sprite needs one setColor per colour
-    # instead of one per run. Runs never overlap, so the order is free.
-    packed = [pack(*run) for run in sorted(artlib.runs(rows), key=lambda r: r[3])]
+    # Merged into rectangles, then sorted by palette index so a sprite needs
+    # one setColor per colour instead of one per run. Nothing overlaps, so
+    # both the merge and the order are free.
+    packed = [pack(x, y, w, ci, h)
+              for (x, y, w, h, ci) in sorted(artlib.rects(rows),
+                                             key=lambda r: r[4])]
     return ("    const %s_W = %d;\n    const %s_H = %d;\n" % (const, w, const, h)
             + arr(const, packed))
 
