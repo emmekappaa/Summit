@@ -12,24 +12,25 @@ the watch's own forecast: rain falls, snow drifts, cloud closes the sky in.
 
 In low power the device calls `onUpdate()` once a minute. For the ten seconds
 or so after a wrist raise it runs in high power, where the system redraws the
-face once a second on its own and a `Timer` may ask for more. On always-on
-AMOLED there is no animation at all, at most about 10% of pixels may be lit,
-and no pixel may stay lit longer than three minutes.
+face once a second and a `Timer` asks for more.
 
-The timer runs at a **fixed 50ms**, started when the wrist comes up, stopped
-when it goes down and never restarted in between. Devices from before Connect
-IQ 4.0 have no `createBufferedBitmap` and so repaint the mountain in every
-frame; they are picked out by that capability and run at 250ms instead.
+The timer runs at a fixed **50ms**, started when the wrist comes up, stopped
+when it goes down or the face is hidden. Devices from before Connect IQ 4.0
+have no `createBufferedBitmap` and repaint the mountain in every frame; they
+are picked out by that capability and run at 250ms.
 
 Everything that moves is positioned from the milliseconds since the wake, so a
 watch that cannot keep up shows fewer frames of the same movement rather than
-slower movement. The stepped animations each hold a whole number of frames —
-flag 300ms, twinkle 200ms, axe 400ms — because a step that is not a multiple of
-the frame period holds for one frame, then two, then one.
+slower movement. The stepped animations hold a whole number of frames: flag
+300ms, star twinkle 200ms, axe swing 400ms.
+
+The entrance plays over the first 900ms — the clock settles into place, the
+date follows, the fields come in from their edges, the battery lights up a
+segment at a time.
 
 ![awake](docs/awake.gif)
 
-A cheap frame is what makes any of it work:
+What keeps a frame cheap:
 
 * the **mountain** is painted once into an off-screen bitmap and blitted after
   that, with the sky inside the band left transparent so the sun still rises
@@ -39,20 +40,24 @@ A cheap frame is what makes any of it work:
   changes, which also makes its entrance slide free;
 * **sprites** are stored as 2D rectangles sorted by palette index, so the
   colour is set once per colour rather than once per rectangle;
-* the clock and date **strings** are built once a minute and the **data
-  fields** once a second — not, as they were, in every frame.
+* the clock and date **strings** are built once a minute, the **data fields**
+  once a second.
 
-The climber is the exception: he is drawn rectangle by rectangle. He had a
-bitmap, and it was faster, but his palette is sixteen colours and on real
-hardware that buffer came back with a border the simulator never showed.
+The climber is the exception: sixteen colours is too wide a palette for a
+buffer that comes back correct on hardware, so he is drawn rectangle by
+rectangle.
+
+On always-on AMOLED there is no animation. Everything is drawn as outlines one
+cell thick, the whole image shifts on a four-step cycle, and the scene is drawn
+on alternate minutes only. That measures 2.3% of pixels lit against a limit of
+about 10%, and a longest run of 3 minutes against a limit of 3.
 
 ## The art
 
 There are no scene bitmaps. Everything is drawn on a grid of big pixels whose
 size comes from the screen width (`Scene.BASE_CELLS = 128`, about 3px per cell
-at 390px). That gives crisp pixel art at every resolution with **no per-device
-resource folders and almost no resource memory**, which is what sinks most
-watch faces on older devices.
+at 390px). That gives crisp pixel art at every resolution with no per-device
+resource folders and almost no resource memory.
 
 `art/` is plain text and is the single source of truth:
 
@@ -66,6 +71,9 @@ watch faces on older devices.
 | `ridge_main.txt`, `ridge_far.txt` | mountain outlines, as control points |
 | `face_mask.txt` | three-tone shading of the Matterhorn's face |
 | `PALETTE.txt` | which character means which colour |
+
+`gen_art.py` packs it one rectangle per Number:
+`x | y<<8 | w<<16 | colour<<24 | (height - 1)<<28`.
 
 Past 45% of the day the ground steepens: the climber switches to the climbing
 pose and the axe comes up. The rope only comes out with the climbing partner
@@ -88,8 +96,7 @@ cover eight phases, because waning is waxing mirrored.
 ![settings](docs/settings.png)
 
 The date follows the watch's own language. The pixel font carries A-Z and
-digits only, so languages needing other glyphs fall back to a numeric date
-rather than dropping characters.
+digits only, so languages needing other glyphs get a numeric date instead.
 
 ## Weather
 
@@ -105,22 +112,33 @@ conditions folded into the eight the scene can draw:
 | rain | two curtains of falling streaks |
 | sleet | drifting flakes and streaks together |
 | snow | two curtains of drifting flakes |
-| storm | three curtains and a lightning bolt, while awake |
+| storm | three curtains, and a lightning flash every 1.35s while awake |
 
 ![the eight skies](docs/weather.png)
 
 ![rain](docs/rain.gif) ![storm](docs/storm.gif)
 
 Every sky also washes the phase palette toward grey. The sky takes the full
-wash, the mountain a third of it and a darkening on top — washing both by the
-same amount sends them to the same grey, and on the 35 devices that draw the
-face without its shading mask the whole silhouette disappears into the sky.
-
-![the same skies as the (:lite) devices draw them](docs/weather-lite.png)
+wash, the mountain a third of it and a darkening on top, so that rock and sky
+do not end up the same grey.
 
 Precipitation is positioned straight from the milliseconds since the wake, so
 it falls while the watch is awake and holds still the rest of the time. The
-always-on path ignores weather entirely: it has a pixel budget to meet.
+always-on path ignores weather entirely.
+
+## Devices
+
+120 of the 149 devices that can run a watch face, across 12 screen families and
+11 resolutions from 218x218 to 466x466, MIP and AMOLED, round and rectangular.
+Excluded: the 20 devices under 8 bits per pixel, the 20 below Connect IQ 3.1
+that `minApiLevel` already excludes, and Instinct.
+
+35 of the 120 build the `(:lite)` variants: no shading mask, no sky dithering.
+They get a snow cap and a lit east face drawn off the ridge array at two fills
+a column instead of the mask's 245 rectangles. The split is by memory budget
+(<= 112KB).
+
+![the same skies as the (:lite) devices draw them](docs/weather-lite.png)
 
 ## Tools
 
@@ -134,69 +152,19 @@ python3 tools/aod_check.py         # measure the always-on path
 ```
 
 `preview.py` draws the whole watch face on macOS, stills and animated GIFs, at
-real time. Iterating there takes seconds; the Connect IQ simulator takes
-minutes. It mirrors the layout and timing constants in `source/Scene.mc` and
-the two must be kept in sync by hand.
+real time. It mirrors the layout and timing constants in `source/Scene.mc`,
+including the integer arithmetic, and the two are kept in sync by hand.
 
 `aod_check.py` simulates an hour of always-on and reports both burn-in numbers.
-The simulator shows you the picture, not the numbers, and the picture looks
-fine either way. Run it after touching that path.
-
-## Devices
-
-120 of the 149 devices that can run a watch face, across 12 screen families and
-11 resolutions from 218x218 to 466x466, MIP and AMOLED, round and rectangular.
-Excluded on purpose: the 20 devices under 8 bits per pixel, which need their
-own dithered art, and the 20 below Connect IQ 3.1, which `minApiLevel` already
-excludes. Instinct is excluded too: a two-colour semi-octagonal screen needs
-its own palette and layout.
-
-35 of the 120 build the `(:lite)` variants: no shading mask, no sky dithering.
-Instead of the mask's 245 rectangles they get a snow cap and a lit east face
-drawn off the ridge array at two fills a column, which is what keeps the
-Matterhorn from reading as a grey lump. Same climber, flag, sun and moon. The
-split is by memory budget (<= 112KB) rather than by which devices happened to
-fail, because near the limit the result is not stable.
-
-Always-on measures 2.3% of pixels lit and a longest run of 3 minutes, against
-limits of 10% and 3. The three minutes is the clock, which is always on screen;
-it meets the rule with no margin. Not yet run on hardware.
 
 ## Building
 
 1. Connect IQ SDK via the SDK Manager, plus the Monkey C extension for VS Code.
-2. `Monkey C: Generate a Developer Key` — **back the `.der` up**. Lose it and
-   the published app can never be updated.
+2. `Monkey C: Generate a Developer Key` — back the `.der` up. Lose it and the
+   published app can never be updated.
 3. `monkeyc -o bin/<device>.prg -f monkey.jungle -y <key>.der -d <device>`,
    then `monkeydo bin/<device>.prg <device>` to run it in the simulator.
 4. `Monkey C: Export Project` produces the `.iq` bundle for the store.
 
-Build the sweep sequentially: six parallel `monkeyc` processes report
-"A critical error has occurred" on about one device in eight, and every one of
-them builds on its own.
-
-## Notes for later
-
-- Compiling is not testing. Every runtime failure in this project got through
-  the compiler cleanly. A clean run means `monkeydo` printed nothing.
-- Do not let the face tune its own frame rate. The quantity Monkey C can
-  measure is virtual-machine time, and on a watch face the flush to the display
-  costs an order of magnitude more; a rate that moves also keeps restarting the
-  timer that serves it. Pick a period, keep it, position everything from the
-  clock.
-- Nothing that rebuilds a buffer belongs in a frame that has to be on time, and
-  nothing should be invalidated on the clock when it can be invalidated on a
-  real change.
-- Draw the `(:lite)` variant when changing colour. Those 35 devices have only
-  the silhouette, so anything that lowers contrast between sky and rock can
-  erase the mountain there while the detailed build still looks fine.
-- Art data is packed one rectangle per Number
-  (`x | y<<8 | w<<16 | colour<<24 | (height - 1)<<28`). Keep it that way; it is
-  the difference between running and not running on a 96KB device. After
-  changing the packing, decode the generated arrays back into a pixel map and
-  compare with the art text: a packing bug is invisible until it is on a wrist.
-- Text rows stack by font height rather than by fractions of the screen, so
-  they cannot collide at any size.
-- `preview.py` must mirror `Scene.mc` including its integer arithmetic.
-  Python's `round()` is banker's rounding and disagrees with Monkey C's integer
-  division at the halfway point.
+Build the device sweep sequentially; parallel `monkeyc` processes fail
+spuriously on about one device in eight.
