@@ -19,10 +19,14 @@ module Scene {
     // face, so the climbing pose is untouched.
     const SUMMIT_FROM = 0.97;
 
-    // Cells left of the summit he settles. He sits facing away from the peak
-    // with his legs over the drop: any closer and they are drawn into the
-    // rock, any further and he is no longer on the summit at all.
-    const SUMMIT_STANCE = 7;
+    // Cells left of the summit he settles, so that he is beside the flag
+    // rather than drawn through the pole. He faces away from the peak, so his
+    // legs hang out over the drop.
+    const SUMMIT_STANCE = 4;
+
+    // Which row of the seated sprite his seat is on. That row goes on the
+    // ridge; the three below it are his boots, hanging over the edge.
+    const SUMMIT_SEAT = 22;
 
     // Seconds from the Garmin epoch to a known new moon, and the length of a
     // synodic month. Enough to name the phase without any API or permission.
@@ -590,7 +594,14 @@ module Scene {
             w = Art.CLIMBER_CLIMB_W;
             h = Art.CLIMBER_CLIMB_H;
         }
-        drawSprite(dc, runs, col - w / 2, ridgeAt(col) - h + 1 - lift, palette);
+
+        // A standing pose is placed by its feet. Seated, it is placed by his
+        // seat: that row goes on the ridge, and the rest of the sprite -- his
+        // boots -- hangs below it, over the drop.
+        var row = (progress >= SUMMIT_FROM)
+                  ? ridgeAt(col) - SUMMIT_SEAT
+                  : ridgeAt(col) - h + 1 - lift;
+        drawSprite(dc, runs, col - w / 2, row, palette);
     }
 
     // The clock is the other half of the frame: the big font is drawn twice,

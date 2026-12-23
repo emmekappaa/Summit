@@ -137,11 +137,15 @@ off `:progress` and everything chromatic off `:phase`.
   the climbing pose, swinging the axe on alternate beats; past `SUMMIT_FROM`
   (0.97) he has topped out and sits on the summit, and holds that pose through
   the evening.
-* Topping out snaps him to `SUMMIT_STANCE` cells left of the summit column.
-  It is the one discontinuity in his path, and it reads as the last step onto
-  the top. He sits facing away from the peak with his legs over the drop:
-  closer in and they are drawn into the rock, further out and he is no longer
-  on the summit.
+* Topping out snaps him to `SUMMIT_STANCE` cells left of the summit column,
+  beside the flag. It is the one discontinuity in his path, and it reads as
+  the last step onto the top.
+* The seated pose is placed by his **seat**, not his feet: `SUMMIT_SEAT` is
+  the sprite row that goes on the ridge, and the rows below it are his boots,
+  hanging over the drop. Placing it like a standing pose puts his boots on the
+  rock and buries the rest of him; anchoring it to the apex instead leaves him
+  floating, because the rock under his own column is lower than the apex. He
+  faces away from the peak so the legs hang over air rather than into stone.
 * `climberCol()` derives the summit column from `cols` rather than reading
   `summitCol`, which is only filled in at layout. Keep it that way: it is what
   makes his position a function of the day and the screen width alone, and

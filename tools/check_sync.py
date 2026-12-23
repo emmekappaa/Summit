@@ -60,6 +60,7 @@ def main():
     c.eq("CLIMB_FROM", const(SCENE, "CLIMB_FROM"), preview.CLIMB_FROM)
     c.eq("SUMMIT_FROM", const(SCENE, "SUMMIT_FROM"), preview.SUMMIT_FROM)
     c.eq("SUMMIT_STANCE", const(SCENE, "SUMMIT_STANCE"), preview.SUMMIT_STANCE)
+    c.eq("SUMMIT_SEAT", const(SCENE, "SUMMIT_SEAT"), preview.SUMMIT_SEAT)
     c.eq("GROUND", const(SCENE, "GROUND"), preview.GROUND)
     c.eq("ROPE_SPAN", const(SCENE, "ROPE_SPAN"), preview.ROPE_SPAN)
     c.eq("LIT_SLOPE", const(SCENE, "LIT_SLOPE"), preview.LIT_SLOPE)

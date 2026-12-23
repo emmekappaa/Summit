@@ -20,7 +20,8 @@ BAND_TOP = 0.44           # the scene owns everything below this
 START_X = 0.28            # where the climber starts at sunrise
 CLIMB_FROM = 0.45         # past this the slope is steep: axe out, arm up
 SUMMIT_FROM = 0.97           # past this he has topped out and stands on it
-SUMMIT_STANCE = 7            # cells left of the summit he plants his feet
+SUMMIT_STANCE = 4            # cells left of the summit he settles
+SUMMIT_SEAT = 22             # which row of the seated sprite is his seat
 ROPE_SPAN = 18            # cells between the two climbers
 GROUND = 0.885            # valley floor: the dark strip the data sits on
 
@@ -457,8 +458,13 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
         draw_rope(d, g, col + 1, g.ridge(main, col) - 9,
                   partner_col + 1, g.ridge(main, partner_col) - 9, palette)
 
-    draw_sprite(d, g, artlib.runs(climber), col - cw // 2,
-                g.ridge(main, col) - ch + 1 - lift, palette)
+    # Seated, he is placed by his seat rather than by his feet, so his boots
+    # hang below the ridge. Mirrors Scene.drawClimber.
+    if topped:
+        row = g.ridge(main, col) - SUMMIT_SEAT
+    else:
+        row = g.ridge(main, col) - ch + 1 - lift
+    draw_sprite(d, g, artlib.runs(climber), col - cw // 2, row, palette)
 
     draw_weather(d, g, pal, sky, elapsed)
 
