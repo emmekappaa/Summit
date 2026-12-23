@@ -1,6 +1,6 @@
 project.manifest = manifest.xml
 
-base.sourcePath = source
+base.sourcePath = source;tests
 base.resourcePath = resources
 
 # The scene is drawn procedurally from a cell grid sized off the screen

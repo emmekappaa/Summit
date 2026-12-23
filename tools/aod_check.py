@@ -20,14 +20,19 @@ CLOCK = "10:24"
 JITTER = [(0, 0), (-1, 0), (0, -1), (0, 1)]
 
 
-def lit_cells(size, minute):
+# Both poses the always-on path can draw. The burn-in numbers are reported for
+# whichever of them lights more, since the face shows one of them all evening.
+POSES = ["climber_climb.txt", "climber_summit.txt"]
+
+
+def lit_cells(size, minute, pose="climber_climb.txt"):
     """-> set of (col, row) cells the always-on path lights this minute."""
     g = Grid(size, size)
     cells = set()
 
     jx, jy = JITTER[minute % len(JITTER)]
 
-    climber = artlib.load("climber_climb.txt")
+    climber = artlib.load(pose)
     cw, ch = artlib.size(climber)
     main = artlib.load_profile("ridge_main.txt")
     summit_x = min(main, key=lambda p: p[1])[0]
@@ -66,14 +71,15 @@ def main():
     ap.add_argument("--size", type=int, default=390)
     args = ap.parse_args()
 
-    frames = [lit_cells(args.size, m) for m in range(60)]
+    worst_pose = max(POSES, key=lambda p: len(lit_cells(args.size, 0, p)[0]))
+    frames = [lit_cells(args.size, m, worst_pose) for m in range(60)]
     g = frames[0][1]
     area = args.size * args.size
     cell_px = g.cell * g.cell
 
     worst = max(len(c) for c, _ in frames)
     pct = worst * cell_px / area * 100
-    print("screen %dpx, cell %dpx" % (args.size, g.cell))
+    print("screen %dpx, cell %dpx, worst pose %s" % (args.size, g.cell, worst_pose))
     print("lit pixels: %d of %d = %.2f%%  (limit ~10%%)" % (worst * cell_px, area, pct))
 
     # How many minutes in a row does any single cell stay lit?

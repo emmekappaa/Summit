@@ -1,0 +1,62 @@
+name: CI
+
+# Public repository, so GitHub's standard runners are free and unmetered. This
+# is still kept lean: the container below carries a whole Connect IQ SDK, which
+# is slow to pull whoever is paying, and the repository going private would put
+# these minutes on the 2,000/month free allowance.
+on:
+  push:
+    branches: [ main ]
+    paths-ignore: [ '**.md', 'docs/**' ]
+  pull_request:
+    paths-ignore: [ '**.md', 'docs/**' ]
+
+# A second push supersedes the first: no point finishing a run nobody will read.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # No simulator and no SDK: the Python mirrors still match source/, the
+  # rendering has not moved, and always-on is inside the burn-in limits.
+  # Seconds on a plain runner, and it catches most of what breaks.
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow
+      - name: Python mirrors match source/
+        working-directory: tools
+        run: python3 check_sync.py
+      - name: Rendering matches the committed baselines
+        run: python3 tools/snapshot.py
+      - name: Always-on stays inside the burn-in limits
+        run: python3 tools/aod_check.py
+
+  # Everything needing the SDK, in one job: pulling this container is the
+  # expensive part of the run, so it is paid for once and then used for both
+  # the unit tests and a build of each of the two art variants.
+  monkeyc:
+    runs-on: ubuntu-latest
+    container: ghcr.io/matco/connectiq-tester:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unit tests
+        run: /bin/bash /connectiq/bin/tester.sh fenix7
+
+      # fenix7 builds (:detail), fenix5 the (:lite) variant. The full
+      # 120-device sweep is `make sweep`, run by hand before a release.
+      - name: Build both art variants
+        run: |
+          openssl genrsa -out /tmp/k.pem 4096
+          openssl pkcs8 -topk8 -inform PEM -outform DER \
+            -in /tmp/k.pem -out /tmp/k.der -nocrypt
+          sdk="$(ls -d /connectiq/connectiq-sdk-* | tail -1)"
+          for device in fenix7 fenix5; do
+            "$sdk/bin/monkeyc" -o "/tmp/$device.prg" -f monkey.jungle \
+              -y /tmp/k.der -d "$device"
+          done
