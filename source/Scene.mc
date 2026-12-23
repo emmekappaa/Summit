@@ -127,11 +127,12 @@ module Scene {
         return ((START_X + (SUMMIT_X - START_X - 0.05) * progress) * cols).toNumber();
     }
 
-    // One flat black fill. On an AMOLED those pixels are off: it is the look
-    // and the power budget at once, and it leaves the mountain as the only
-    // thing on screen carrying colour.
-    // Everything that moves is positioned from `t`, the milliseconds since
-    // the wrist came up, so the motion keeps the same speed whatever rate the
+    // The sky is one flat black fill. On an AMOLED those pixels are off: it is
+    // the look and the power budget at once, and it leaves the mountain as the
+    // only thing on screen carrying colour.
+    //
+    // Everything that moves is positioned from `t`, the milliseconds since the
+    // wrist came up, so the motion keeps the same speed whatever rate the
     // device manages to redraw at. Asleep t is zero: the resting pose.
     function drawSky(dc, pal, night, t, sky) {
         var frame = t / STAR_MS;
@@ -168,48 +169,54 @@ module Scene {
     }
 
     // Weather, drawn last so it falls in front of the mountain and the
-    // climber. Flakes drift, drops streak; sleet alternates between the two.
+    // climber. Flakes drift, drops streak; sleet mixes the two.
     //
     // The fall is read straight out of `t`, the milliseconds since the wrist
-    // came up, rather than out of a step counter derived from it. A counter
-    // quantises the fall to its own period and the frame rate then samples
-    // that: the drops advance one frame, hold two, advance one, which is the
-    // one thing on screen that has no reason to be stepped at all. Rates are
-    // percent of the screen height per second. Nothing moves while the watch
-    // is asleep, because t is then zero.
+    // came up, rather than out of a step counter derived from it, so it is
+    // smooth at whatever rate the device redraws. Rates are percent of the
+    // screen height per second. Nothing moves while the watch is asleep,
+    // because t is then zero.
     function drawWeather(dc, pal, sky, t) {
         if (sky == :fog) {
             drawFog(dc, pal);
             return;
         }
         if (sky == :rain || sky == :storm) {
-            drawDrops(dc, t, 93, 0, false);
-            drawDrops(dc, t, 93, 37, false);
+            drawDrops(dc, t, 93, 0, false, 0, 2);
+            drawDrops(dc, t, 93, 37, false, 1, 2);
             if (sky == :storm) {
-                drawDrops(dc, t, 93, 74, false);
+                // A third curtain over the columns the first one uses: twice
+                // as much water in half the columns is what separates a storm
+                // from rain without filling every column on screen.
+                drawDrops(dc, t, 93, 74, false, 0, 2);
                 drawBolt(dc, t);
             }
             return;
         }
         if (sky == :snow) {
-            drawDrops(dc, t, 29, 0, true);
-            drawDrops(dc, t, 36, 37, true);
+            drawDrops(dc, t, 29, 0, true, 0, 1);
+            drawDrops(dc, t, 36, 37, true, 0, 1);
             return;
         }
         if (sky == :sleet) {
-            drawDrops(dc, t, 57, 0, true);
-            drawDrops(dc, t, 79, 50, false);
+            drawDrops(dc, t, 57, 0, true, 0, 1);
+            drawDrops(dc, t, 79, 50, false, 1, 2);
         }
     }
 
     // Snow falls as single drifting cells, rain as three-cell streaks.
     // `phase` offsets one curtain from the next so they do not fall in step.
-    function drawDrops(dc, t, rate, phase, flakes) {
+    //
+    // `first` and `step` thin a curtain to every `step`'th drop from `first`.
+    // Rain is heavy art: a three-cell streak in all eighteen columns, twice
+    // over, is a wall of water rather than rain, so each rain curtain takes
+    // half the scatter. Flakes are a single cell and can have all of it.
+    function drawDrops(dc, t, rate, phase, flakes, first, step) {
         dc.setColor(flakes ? Palette.SNOWFALL : Palette.RAIN, Gfx.COLOR_TRANSPARENT);
         var h = flakes ? cell : cell * 3;
         var fall = phase + t * rate / 1000;
         var drift = phase + t / DRIFT_MS;
-        for (var i = 0; i < DROPS.size(); i += 2) {
+        for (var i = first * 2; i < DROPS.size(); i += step * 2) {
             var x = DROPS[i] * cols / 100;
             if (flakes) { x += ((drift + i) % 3) - 1; }
             var y = ((DROPS[i + 1] + fall) % 100) * rows / 100;
@@ -236,10 +243,9 @@ module Scene {
     // Only while the watch is awake: t of zero is the resting state, and a
     // bolt frozen on screen for a minute would read as part of the mountain.
     //
-    // The flash is a window of time, not one step of a counter. Testing
-    // (t / 120) % 11 for equality asks a frame to land inside one particular
-    // 120ms step out of eleven, and frames land when the device can afford
-    // them: the bolt fired at random, or never.
+    // The flash is a window of time, not one step of a counter: a frame has to
+    // be able to land inside it, and frames land when the device can afford
+    // them rather than on any particular step boundary.
     function drawBolt(dc, t) {
         if (t < BOLT_MS || (t % BOLT_CYCLE_MS) >= BOLT_MS) { return; }
         var col = summitCol - 16;
@@ -467,9 +473,8 @@ module Scene {
         }
     }
 
-    // Rectangles arrive sorted by palette index, so the colour is set once
-    // per colour rather than once per rectangle. Between that and the merge,
-    // the climber costs 74 draw calls where he used to cost 262.
+    // Rectangles arrive sorted by palette index, so the colour is set once per
+    // colour rather than once per rectangle.
     function drawSprite(dc, runs, col, row, palette) {
         var last = -1;
         for (var i = 0; i < runs.size(); i += 1) {
@@ -542,10 +547,9 @@ module Scene {
         // shows for the rest of the minute.
         //
         // He is drawn run by run rather than from an off-screen bitmap like
-        // the mountain and the clock: his palette is sixteen colours, and a
-        // buffer that wide came out on real hardware with a border around it
-        // that the simulator never showed. A hundred and thirty rectangles is
-        // a price worth paying for a climber that is the right shape.
+        // the mountain and the clock: a buffer as wide as his fifteen-colour
+        // palette came out on real hardware with a border around it that the
+        // simulator never showed. Do not buffer him.
         var beat = (t / BEAT_MS) % 2;
         var runs = Art.CLIMBER_WALK;
         var w = Art.CLIMBER_WALK_W;

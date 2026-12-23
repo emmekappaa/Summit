@@ -15,8 +15,8 @@ from preview import Grid
 
 OUTLINE_ONLY = True       # mirrors the Monkey C path
 CLOCK = "10:24"
-# Five offsets, each at least two cells from the last: a one-cell-thick
-# feature never lands where it was the minute before.
+# Mirrors SummitView.AOD_JITTER: a one-cell-thick feature never lands where
+# it was the minute before.
 JITTER = [(0, 0), (-1, 0), (0, -1), (0, 1)]
 
 

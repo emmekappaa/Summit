@@ -6,14 +6,15 @@ module Palette {
     const SKY = 0x000000;
 
     // Per phase: cloud, far range, sunlit rock, shaded rock, snow.
-    // The top of every sky is true black. On an AMOLED those pixels are off:
-    // it reads as depth rather than as a grey panel, and the mountain has
-    // something to stand against. Only the horizon carries the hue that says
-    // which part of the day this is.
-    const DAWN  = [ 0x6B3A48, 0x2A2436, 0x7A5560, 0x4A3850, 0xF0D8D0 ];
-    const DAY   = [ 0x2E5464, 0x1E343C, 0x56807C, 0x3A585C, 0xDCE8E4 ];
-    const DUSK  = [ 0x5E2A3C, 0x241C2E, 0x6E4650, 0x422C40, 0xE8C8BC ];
-    const NIGHT = [ 0x1A2838, 0x121A24, 0x2C3A4A, 0x1E2836, 0x9FB0C4 ];
+    //
+    // Only the cloud carries the hue of the hour. The rock is one palette all
+    // day and only its brightness changes -- 100% by day, 84 at dawn, 80 at
+    // dusk, 52 at night -- because tinting it per phase turned the Matterhorn
+    // mauve at dawn, and a mountain that changes colour stops reading as rock.
+    const DAWN  = [ 0x6B3A48, 0x23282F, 0x5C666B, 0x3B4249, 0xC2C7CB ];
+    const DAY   = [ 0x2E5464, 0x2A3038, 0x6E7A80, 0x474F57, 0xE8EEF2 ];
+    const DUSK  = [ 0x5E2A3C, 0x21262C, 0x586166, 0x383F45, 0xB9BEC1 ];
+    const NIGHT = [ 0x1A2838, 0x15181D, 0x393F42, 0x24292D, 0x787B7D ];
 
     const PINE  = 0x101A18;
 

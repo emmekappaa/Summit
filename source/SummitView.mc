@@ -22,11 +22,10 @@ class SummitView extends Ui.WatchFace {
     // and the period is fixed: see FRAME_MS.
     hidden var mTimer = null;
 
-    // True on a device that cannot hold the mountain in an off-screen bitmap,
-    // which then has to repaint it -- around a thousand draw calls -- in every
-    // frame. createBufferedBitmap arrived in Connect IQ 4.0 and this app goes
-    // back to 3.1, so that is a third of the device list, and they are the
-    // same slow devices the watchdog was tripping on. They get a slower rate.
+    // True on a device that cannot hold the mountain in an off-screen bitmap
+    // and so repaints it -- around a thousand draw calls -- in every frame.
+    // createBufferedBitmap arrived in Connect IQ 4.0 and this app goes back to
+    // 3.1, so that is a third of the device list. They get a slower rate.
     hidden var mSlow = false;
 
     // Settings resolved into colours once, not on every draw.
@@ -46,17 +45,15 @@ class SummitView extends Ui.WatchFace {
     hidden var mPal = null;
 
     // The clock and the date are the same string for a whole minute, and
-    // building them is not free: Gregorian.info, a handful of string
-    // concatenations and, for the date, a scan of every character against the
-    // pixel font. Twenty times a second that is the most expensive thing in
-    // the frame and all of it garbage.
+    // building them costs a Gregorian.info, some string concatenation and a
+    // scan of every character against the pixel font. Built once a minute.
     hidden var mTextMinute = -1;
     hidden var mClockText = null;
     hidden var mDateText = null;
 
     // The data fields are system calls -- the forecast, the activity monitor,
     // the heart rate history, the battery -- and none of them changes more
-    // than once a second. Read once a second, kept as strings.
+    // than once a second. Read at that rate and kept as strings.
     hidden var mFieldSecond = -1;
     hidden var mLeftText = null;
     hidden var mRightText = null;
@@ -171,29 +168,17 @@ class SummitView extends Ui.WatchFace {
     }
 
     // One rate for the whole wake window, fixed, 50ms: twenty frames a second
-    // is what the platform offers a watch face in high power and what the rest
-    // of the store's animated faces ask for.
-    //
-    // An earlier version measured every frame and set the timer to three times
-    // what it cost. That was wrong twice over. System.getTimer() around the
-    // draw measures virtual-machine time, and on a watch face the flush to the
-    // display costs an order of magnitude more than the draw calls do, so the
-    // estimate was reading noise; and a period that keeps changing keeps
-    // restarting the Timer. Worse, the once-a-minute frame that repaints the
-    // mountain band is an expensive frame by design, and the pacer answered it
-    // by clamping to a whole second and then crawling back 12% a frame -- so
-    // once a minute the animation stalled for several seconds. Those stalls
-    // were the stutter.
+    // is what the platform offers a watch face in high power.
     //
     // Nothing here depends on the rate being met. Every element is positioned
     // from the milliseconds since the wrist came up, so a device that cannot
-    // hold 20fps shows fewer frames of the same movement, which is the point
-    // of asking at a fixed rate and not caring whether every ask lands.
+    // hold 20fps shows fewer frames of the same movement. Do not make the
+    // period adaptive: changing it restarts the Timer, and a Timer restarted
+    // mid-window drops or repeats the frame in flight.
     const FRAME_MS = 50;
 
-    // What a device without off-screen bitmaps gets instead. Still fixed, still
-    // a multiple of nothing it has to hit, and still slow enough that the
-    // mountain repaint has the frame to itself.
+    // What a device without off-screen bitmaps gets instead: slow enough that
+    // the mountain repaint has the frame to itself.
     const SLOW_FRAME_MS = 250;
 
     function onUpdate(dc) {
@@ -301,10 +286,9 @@ class SummitView extends Ui.WatchFace {
         if (minute != mSkyMinute) {
             mSkyMinute = minute;
             var sky = mWeatherOn ? Sky.current() : :clear;
-            // Only a real change is worth invalidating for. Dropping the
-            // palette every minute whether the forecast had moved or not
-            // repainted the mountain band -- a thousand draw calls -- inside
-            // an animation frame, once a minute, for nothing.
+            // Only a real change is worth invalidating for: dropping the
+            // palette repaints the mountain band, a thousand draw calls,
+            // inside an animation frame.
             if (sky != mSky) {
                 mSky = sky;
                 mPhase = null;

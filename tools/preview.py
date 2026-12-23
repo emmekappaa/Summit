@@ -22,11 +22,10 @@ CLIMB_FROM = 0.45         # past this the slope is steep: axe out, arm up
 ROPE_SPAN = 18            # cells between the two climbers
 GROUND = 0.885            # valley floor: the dark strip the data sits on
 
-# Muted alpine palettes, one per phase. The sky is a stepped gradient from
-# `sky[0]` at the top to `sky[1]` at the horizon.
-# The sky is black at every hour and in every weather: on an AMOLED those
-# pixels are off, which is both the look and the power budget. The hour shows
-# in the rock, the clouds and whether the sun or the moon is up.
+# Muted alpine palettes, one per phase. The sky is black at every hour and in
+# every weather: on an AMOLED those pixels are off, which is both the look and
+# the power budget. The hour shows in the rock, the clouds and whether the sun
+# or the moon is up.
 SKY = 0x000000
 PHASES = {
     # The rock is one palette at every hour and only its brightness changes:
@@ -41,7 +40,7 @@ PHASES = {
     "night": dict(cloud=0x1A2838,
                   far=0x15181D, lit=0x393F42, shade=0x24292D, snow=0x787B7D),
 }
-CLOUDS = [(0.06, 0.055, "a"), (0.62, 0.035, "b"), (0.30, 0.235, "b"), (0.72, 0.30, "a")]
+CLOUDS = [(0.06, 0.05, "a"), (0.62, 0.03, "b"), (0.30, 0.23, "b"), (0.72, 0.30, "a")]
 # A second deck, drawn on top of the first once the sky closes in.
 DECK = [(0.18, 0.09, "b"), (0.46, 0.16, "a"), (0.78, 0.06, "b"),
         (0.02, 0.21, "a"), (0.60, 0.27, "b"), (0.34, 0.33, "a")]
@@ -145,9 +144,6 @@ def centred_text(d, g, glyphs, text, row, colour, shadow=None, tracking=1):
 ROPE_WAVE = [0, 0, 1, 1, 1, 1, 0, 0, -1, -1, -1, -1]
 
 
-SKY_STEPS = 4
-
-
 def lerp_colour(a, b, t):
     out = 0
     for shift in (16, 8, 0):
@@ -196,18 +192,19 @@ BOLT_CYCLE_MS = 1350
 LIT_SLOPE = 3
 
 
-def draw_drops(d, g, t, rate, phase, flakes):
-    """Snow falls as single drifting cells, rain as two-cell streaks.
+def draw_drops(d, g, t, rate, phase, flakes, first=0, step=1):
+    """Snow falls as single drifting cells, rain as three-cell streaks.
 
-    The fall comes straight out of the milliseconds, not out of a step counter
-    derived from them; `rate` is percent of the screen height per second and
-    `phase` offsets one curtain from the next. Mirrors Scene.drawDrops.
+    `rate` is percent of the screen height per second, `phase` offsets one
+    curtain from the next, and `first`/`step` thin a curtain to every step'th
+    drop so two rain curtains do not fill every column. Mirrors
+    Scene.drawDrops.
     """
     colour = SNOWFALL if flakes else RAIN
     h = 1 if flakes else 3
     fall = phase + t * rate // 1000
     drift = phase + t // DRIFT_MS
-    for i in range(0, len(DROPS), 2):
+    for i in range(first * 2, len(DROPS), step * 2):
         x = DROPS[i] * g.cols // 100
         if flakes:
             x += ((drift + i) % 3) - 1
@@ -217,8 +214,8 @@ def draw_drops(d, g, t, rate, phase, flakes):
 
 def draw_fog(d, g, pal):
     """Cloud sitting on the face: the wide cloud sprite repeated across the
-    lower mountain, with a dithered row above it so the bank does not end in
-    a hard line."""
+    lower mountain, with smaller ones scattered above so the bank has a ragged
+    top rather than a straight edge."""
     colour = darken(pal["cloud"], 1.35)
     draw_clouds(d, g, colour, [(fx, fy, "a") for fx, fy in FOG])
     draw_clouds(d, g, colour, [(fx, fy, "b") for fx, fy in WISPS])
@@ -229,10 +226,10 @@ def draw_weather(d, g, pal, sky, t):
     if sky == "fog":
         draw_fog(d, g, pal)
     elif sky in ("rain", "storm"):
-        draw_drops(d, g, t, 93, 0, False)
-        draw_drops(d, g, t, 93, 37, False)
+        draw_drops(d, g, t, 93, 0, False, 0, 2)
+        draw_drops(d, g, t, 93, 37, False, 1, 2)
         if sky == "storm":
-            draw_drops(d, g, t, 93, 74, False)
+            draw_drops(d, g, t, 93, 74, False, 0, 2)
             # A window of time, not one step of a counter: see Scene.drawBolt.
             if t >= BOLT_MS and t % BOLT_CYCLE_MS < BOLT_MS:
                 col = int(0.5235 * g.cols) - 16
@@ -244,7 +241,7 @@ def draw_weather(d, g, pal, sky, t):
         draw_drops(d, g, t, 36, 37, True)
     elif sky == "sleet":
         draw_drops(d, g, t, 57, 0, True)
-        draw_drops(d, g, t, 79, 50, False)
+        draw_drops(d, g, t, 79, 50, False, 1, 2)
 
 
 def draw_rope(d, g, wx, wy, ax, ay, palette, sag=4.0):

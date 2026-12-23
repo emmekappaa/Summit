@@ -6,9 +6,9 @@ base.resourcePath = resources
 # The scene is drawn procedurally from a cell grid sized off the screen
 # width, so there are no per-resolution resource folders to maintain.
 #
-# Devices with a tight memory and CPU budget build the (:lite) variants
-# of the expensive drawing: same silhouette and climber, no shading mask
-# and no sky dithering. Everything else builds (:detail).
+# Devices with a tight memory and CPU budget build the (:lite) variant of
+# paintFaceDetail: same silhouette and climber, no shading mask. Everything
+# else builds (:detail).
 base.excludeAnnotations = lite
 
 d2delta.excludeAnnotations = detail
