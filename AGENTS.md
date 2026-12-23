@@ -25,7 +25,6 @@ art/             Plain-text pixel art. The source of truth for Art.mc.
 resources/       Settings, strings, launcher icon.
 tools/           Python: art packing, laptop preview, and the three checkers.
 docs/            Images the README links to, and the device sweep log.
-.github/         CI: the checks on every push, the tests in a container.
 ```
 
 ## Build and check
@@ -82,6 +81,14 @@ evidence; either alone is not. Neither replaces running the face.
 `monkeydo` exits **1 even when every test passes**, so `make test` reads the
 verdict out of its output rather than its status. Do not simplify that away.
 
+There is no CI. It was tried against `ghcr.io/matco/connectiq-tester`, whose
+`tester.sh` compiles at `-l 3`: the project does not pass strict type checking
+-- 387 findings in `source/`, 327 in `tests/`, nearly all missing annotations
+on code that runs correctly -- and running the simulator headless in that
+container hung `monkeydo` indefinitely. `make check` and `make test` are the
+gate; run both before pushing. `make lint` is the way in if the typing work
+ever gets picked up, and CI becomes worth revisiting once it passes.
+
 A gotcha that will waste your afternoon: Python caches bytecode by mtime and
 size, so editing a file back to a previous version within the same second can
 leave a stale `.pyc` in place and the snapshots then compare against code that
@@ -93,33 +100,6 @@ colour constants out of `source/`, and nothing else stops the two copies from
 drifting. They have drifted before: `docs/` showed a grey Matterhorn while the
 watch drew a mauve one, and nobody noticed because the previews are the only
 place the face is seen before it is flashed.
-
-## CI
-
-`.github/workflows/ci.yml`, two jobs. `checks` runs the Python checkers on a
-plain runner in seconds and catches most of what breaks. `monkeyc` pulls a
-container carrying a whole Connect IQ SDK -- the slow part of the run, paid
-once and used for both the unit tests and a build of each art variant.
-
-The repository is public, so the runners are free and unmetered. The workflow
-still skips doc-only pushes, cancels superseded runs and caps both jobs with
-`timeout-minutes`, because none of that is free if it ever goes private.
-
-Three things about that container cost a run each to find:
-
-* **It compiles at `-l 3`.** Its `tester.sh` hardcodes strict type checking,
-  which this project does not pass -- 387 findings in `source/`, 327 in
-  `tests/`, nearly all missing annotations on code that runs correctly. So the
-  workflow repeats that script's steps itself at the level the project does
-  build at, rather than running CI to a standard the code does not meet. If
-  you take on the typing work, `make lint` is the way in, and then this can go
-  back to calling `tester.sh` directly.
-* **A background process holds the step open.** `Xvfb` backgrounded with its
-  output still on the step's pipe keeps the step alive after the script has
-  finished: it does not fail, it hangs. Redirect it and kill it on exit.
-* **A cancelled step's log is truncated**, so a hang leaves nothing to read.
-  That is why the step runs under `set -x` and `monkeydo` is wrapped in
-  `timeout` -- so the next hang names the command it hung on.
 
 ## The concept, concretely
 

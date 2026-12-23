@@ -20,9 +20,10 @@ MONKEYDO = "$(SDK)/bin/monkeydo"
 
 all: check
 
-# Everything a laptop or a Linux CI box can answer on its own: the Python
-# mirrors still match source/, the rendering has not moved, and the always-on
-# path is still inside Garmin's burn-in limits.
+# Everything answerable without a simulator: the Python mirrors still match
+# source/, the rendering has not moved, and the always-on path is still inside
+# Garmin's burn-in limits. Run this and `make test` before pushing -- there is
+# no CI to catch what they would.
 check:
 	cd tools && python3 check_sync.py
 	python3 tools/snapshot.py
