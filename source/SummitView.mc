@@ -326,7 +326,7 @@ class SummitView extends Ui.WatchFace {
         if (minute % 2 == 0) {
             var col = Scene.climberCol(st[:progress]);
             // The same pose the full face would be showing. Both sprites are
-            // the same size, so the placement arithmetic does not change.
+            // 18x26, so the placement arithmetic does not change.
             var pose = (st[:progress] >= Scene.SUMMIT_FROM)
                        ? Art.CLIMBER_SUMMIT : Art.CLIMBER_CLIMB;
             Scene.drawOutline(dc, pose,

@@ -94,6 +94,33 @@ drifting. They have drifted before: `docs/` showed a grey Matterhorn while the
 watch drew a mauve one, and nobody noticed because the previews are the only
 place the face is seen before it is flashed.
 
+## CI
+
+`.github/workflows/ci.yml`, two jobs. `checks` runs the Python checkers on a
+plain runner in seconds and catches most of what breaks. `monkeyc` pulls a
+container carrying a whole Connect IQ SDK -- the slow part of the run, paid
+once and used for both the unit tests and a build of each art variant.
+
+The repository is public, so the runners are free and unmetered. The workflow
+still skips doc-only pushes, cancels superseded runs and caps both jobs with
+`timeout-minutes`, because none of that is free if it ever goes private.
+
+Three things about that container cost a run each to find:
+
+* **It compiles at `-l 3`.** Its `tester.sh` hardcodes strict type checking,
+  which this project does not pass -- 387 findings in `source/`, 327 in
+  `tests/`, nearly all missing annotations on code that runs correctly. So the
+  workflow repeats that script's steps itself at the level the project does
+  build at, rather than running CI to a standard the code does not meet. If
+  you take on the typing work, `make lint` is the way in, and then this can go
+  back to calling `tester.sh` directly.
+* **A background process holds the step open.** `Xvfb` backgrounded with its
+  output still on the step's pipe keeps the step alive after the script has
+  finished: it does not fail, it hangs. Redirect it and kill it on exit.
+* **A cancelled step's log is truncated**, so a hang leaves nothing to read.
+  That is why the step runs under `set -x` and `monkeydo` is wrapped in
+  `timeout` -- so the next hang names the command it hung on.
+
 ## The concept, concretely
 
 `DayClock.state()` returns `:progress` 0.0 at sunrise to 1.0 at sunset, plus a
@@ -108,12 +135,13 @@ off `:progress` and everything chromatic off `:phase`.
 * Three poses, in order. He walks from `START_X` (0.28) toward the summit;
   past `CLIMB_FROM` (0.45 of the day) the ground steepens and he switches to
   the climbing pose, swinging the axe on alternate beats; past `SUMMIT_FROM`
-  (0.97) he has topped out and stands on the summit with the axe raised, and
-  holds that pose through the evening.
-* Topping out snaps him to `SUMMIT_STANCE` cells left of the summit column --
-  the summit sprite's axe is raised on its right, so standing him centred on
-  the apex would draw him through the flagpole. It is the one discontinuity in
-  his path, and it reads as the last step onto the top.
+  (0.97) he has topped out and sits on the summit, and holds that pose through
+  the evening.
+* Topping out snaps him to `SUMMIT_STANCE` cells left of the summit column.
+  It is the one discontinuity in his path, and it reads as the last step onto
+  the top. He sits facing away from the peak with his legs over the drop:
+  closer in and they are drawn into the rock, further out and he is no longer
+  on the summit.
 * `climberCol()` derives the summit column from `cols` rather than reading
   `summitCol`, which is only filled in at layout. Keep it that way: it is what
   makes his position a function of the day and the screen width alone, and
@@ -277,12 +305,20 @@ nowhere -- `climber_summit.txt` sat in `art/` unused for exactly that reason.
 Changing the art changes the snapshots. Run `make check`, look at what moved,
 then `make baselines` to accept it.
 
-Sprites are 18x26 and read at about 50px on the wrist, so detail that is one
-pixel wide does not survive. The summit pose originally had both arms raised
-as single-pixel diagonals springing from the top of the head, and it read as
-antlers. It was rebuilt out of parts that already worked -- the raised arm and
-axe from `climber_swing.txt`, the standing legs from `climber_walk.txt`. When
-a pose does not read, reach for the existing vocabulary before inventing.
+Sprites are 18x26 and read at about 50px on the wrist. Two things that cost
+several attempts on the summit pose:
+
+* **One-pixel detail does not survive.** It was first drawn with both arms
+  raised as single-pixel diagonals springing from the top of the head, and it
+  read as antlers.
+* **A pose has to differ in silhouette, not in detail.** Rebuilt standing with
+  one arm up it was legible but useless: an arm raised beside the head with an
+  axe in it *is* the climbing pose, and at 18 cells wide, with a head taking
+  ten of them, there is no room for a second raised arm. Sitting was the only
+  thing that changed the outline enough to be recognised at a glance.
+
+Check a new pose against the others in isolation, not only in the scene --
+position next to the flag flatters a pose that cannot carry itself.
 
 ## Conventions
 

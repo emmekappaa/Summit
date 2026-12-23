@@ -14,14 +14,14 @@ module Scene {
     const SUMMIT_X = 0.5235;
     const ROPE_SPAN = 18;
 
-    // The last of the daylight: he tops out and stands on the summit with the
-    // axe up, and stays there through the evening. Until this point he is
-    // still on the face, so the climbing pose is untouched.
+    // The last of the daylight: he tops out and sits down on the summit, and
+    // stays there through the evening. Until this point he is still on the
+    // face, so the climbing pose is untouched.
     const SUMMIT_FROM = 0.97;
 
-    // Cells left of the summit he plants his feet. The raised axe is on the
-    // right of the sprite, so standing this far over puts it beside the flag
-    // rather than through it.
+    // Cells left of the summit he settles. He sits facing away from the peak
+    // with his legs over the drop: any closer and they are drawn into the
+    // rock, any further and he is no longer on the summit at all.
     const SUMMIT_STANCE = 7;
 
     // Seconds from the Garmin epoch to a known new moon, and the length of a
@@ -579,8 +579,8 @@ module Scene {
         var h = Art.CLIMBER_WALK_H;
         var lift = climbing ? 0 : beat;
         if (progress >= SUMMIT_FROM) {
-            // Topped out. He has stopped moving, so there is no beat here:
-            // the pose holds for the rest of the evening.
+            // Topped out and sat down. He has stopped moving, so there is no
+            // beat here: the pose holds for the rest of the evening.
             runs = Art.CLIMBER_SUMMIT;
             w = Art.CLIMBER_SUMMIT_W;
             h = Art.CLIMBER_SUMMIT_H;

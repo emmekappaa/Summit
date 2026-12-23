@@ -9,8 +9,8 @@ is standing on the summit beside the flag.
 Sunrise and sunset come from your watch's own position, so the climb tracks
 the real daylight where you are, whatever the season. Past the middle of the
 day the ground steepens and he puts the axe to work; in the last of the
-daylight he tops out, and spends the evening standing on the summit with the
-axe raised.
+daylight he tops out, and spends the evening sitting on the summit with his
+legs over the drop.
 
 ![the three poses](docs/poses.png)
 
