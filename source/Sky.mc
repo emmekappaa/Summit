@@ -1,9 +1,10 @@
 using Toybox.Weather as Wx;
 
-// What the watch's own forecast says the sky is doing, reduced to the few
-// states the scene can draw: :clear, :cloudy, :overcast, :fog, :rain, :snow,
-// :storm. Garmin reports fifty-odd conditions and most of them differ only in
-// wording, so they are folded together here rather than in the renderer.
+// What the watch's own forecast says the sky is doing, reduced to the eight
+// states the scene can draw: :clear, :cloudy, :overcast, :fog, :rain, :sleet,
+// :snow and :storm. Garmin reports fifty-odd conditions and most of them
+// differ only in wording, so they are folded together here rather than in the
+// renderer.
 module Sky {
 
     function current() {

@@ -1,8 +1,17 @@
 #!/usr/bin/env python3
-"""Render the watch face on macOS, to iterate on the art without the Connect IQ
-simulator. Mirrors the layout constants in source/Scene.mc; keep them in sync.
+"""Render the watch face, to iterate on the art without the Connect IQ
+simulator. Needs nothing but Pillow.
 
-    python3 tools/preview.py [--size 240]
+This repeats the layout, timing and colour constants out of source/, and
+tools/check_sync.py is what stops the two copies drifting apart -- run it
+after changing anything here or there.
+
+    python3 tools/preview.py                 # the day, and the wake GIFs
+    python3 tools/preview.py --poses         # one panel per climber pose
+    python3 tools/preview.py --weather       # one still and one GIF per sky
+    python3 tools/preview.py --settings      # one panel per settings combination
+    python3 tools/preview.py --weather --lite    # as a (:lite) device draws it
+    python3 tools/preview.py --size 240      # any of the above, smaller
 """
 import argparse
 import datetime

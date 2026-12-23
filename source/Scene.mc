@@ -147,6 +147,15 @@ module Scene {
         return ((START_X + (SUMMIT_X - START_X - 0.05) * progress) * cols).toNumber();
     }
 
+    // Where the top row of the climber sprite goes. A standing pose is placed
+    // by its feet; the seated one by his seat, with his boots hanging below
+    // the ridge. Shared with the always-on path so the two cannot disagree.
+    function climberRow(progress, h) {
+        var col = climberCol(progress);
+        if (progress >= SUMMIT_FROM) { return ridgeAt(col) - SUMMIT_SEAT; }
+        return ridgeAt(col) - h + 1;
+    }
+
     // The sky is one flat black fill. On an AMOLED those pixels are off: it is
     // the look and the power budget at once, and it leaves the mountain as the
     // only thing on screen carrying colour.
@@ -595,13 +604,8 @@ module Scene {
             h = Art.CLIMBER_CLIMB_H;
         }
 
-        // A standing pose is placed by its feet. Seated, it is placed by his
-        // seat: that row goes on the ridge, and the rest of the sprite -- his
-        // boots -- hangs below it, over the drop.
-        var row = (progress >= SUMMIT_FROM)
-                  ? ridgeAt(col) - SUMMIT_SEAT
-                  : ridgeAt(col) - h + 1 - lift;
-        drawSprite(dc, runs, col - w / 2, row, palette);
+        drawSprite(dc, runs, col - w / 2, climberRow(progress, h) - lift,
+                   palette);
     }
 
     // The clock is the other half of the frame: the big font is drawn twice,

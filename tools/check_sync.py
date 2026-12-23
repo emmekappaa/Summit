@@ -12,6 +12,11 @@ of anything.
 import re
 import sys
 
+from PIL import Image
+
+import aod_check
+import artlib
+import gen_art
 import preview
 from artlib import ROOT
 
@@ -44,10 +49,11 @@ class Check:
     def __init__(self):
         self.bad = []
 
-    def eq(self, what, mc, py):
-        if mc != py:
-            self.bad.append("%s: Scene/Palette/View says %r, preview.py says %r"
-                            % (what, mc, py))
+    def eq(self, what, source, mirror):
+        """`source` is whatever source/ says; `mirror` the Python copy of it."""
+        if source != mirror:
+            self.bad.append("%s: source/ says %r, the Python mirror says %r"
+                            % (what, source, mirror))
 
 
 def main():
@@ -105,12 +111,33 @@ def main():
     # The one list the jacket, rope and clock settings all choose from.
     c.eq("Palette.COLOURS", const(PALETTE, "COLOURS"), preview.COLOURS)
 
+    # The sprite palette the art indexes into. art/PALETTE.txt says it is
+    # mirrored in artlib.py and Palette.sprite(); this is what makes that true.
+    # Positions 2, 3, 12 and 13 are the jacket and rope, filled in from the
+    # settings at runtime, so only the fixed entries can be compared.
+    body = re.search(r"function sprite\(jacket, rope\) \{\s*return \[(.*?)\];",
+                     PALETTE, re.S).group(1)
+    entries = [e.strip() for e in body.replace("\n", " ").split(",")]
+    merged, depth = [], 0
+    for e in entries:                      # scale(jacket, 55, 100) has commas
+        if depth:
+            merged[-1] += "," + e
+        else:
+            merged.append(e)
+        depth += e.count("(") - e.count(")")
+    c.eq("sprite palette size", len(merged), len(artlib.PALETTE))
+    for i, e in enumerate(merged):
+        if re.fullmatch(r"0x[0-9A-Fa-f]+", e):
+            c.eq("sprite palette[%d]" % i, int(e, 16), artlib.PALETTE[i])
+
+    # And the characters the art is written in, against the key beside it.
+    key = (ROOT / "art" / "PALETTE.txt").read_text()
+    documented = {ch: int(n) for ch, n in re.findall(r"(\S)\s+(\d+)\s", key)}
+    c.eq("art/PALETTE.txt characters", documented, artlib.CHARS)
+
     # The launcher icon is painted from the palette by gen_art.py, but it is a
     # committed PNG: change the palette without rerunning that and the icon is
-    # quietly the old art. It was, for a while -- a teal peak against a blue
-    # sky, from two palettes ago.
-    from PIL import Image
-    import gen_art
+    # quietly the old art, on the store listing and in the watch menu.
     icon = Image.open(ROOT / "resources" / "drawables" / "launcher_icon.png")
     allowed = set(gen_art.sprite_palette()) | {const(PALETTE, "SKY")}
     used = {(r << 16) | (g << 8) | b
@@ -162,7 +189,6 @@ def main():
          curtains((ROOT / "tools" / "preview.py").read_text(), "draw_drops", 3))
 
     # Always-on jitter, which aod_check.py measures the burn-in numbers from.
-    import aod_check
     mc_jitter = const(VIEW, "AOD_JITTER")
     c.eq("AOD_JITTER", mc_jitter,
          [v for pair in aod_check.JITTER for v in pair])

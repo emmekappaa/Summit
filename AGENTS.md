@@ -15,7 +15,7 @@ source/          Monkey C. The watch face itself.
   SummitApp.mc   AppBase; forwards onSettingsChanged to the view.
   SummitView.mc  The frame: wake window, timers, text, data fields, always-on.
   Scene.mc       All drawing. The grid, the mountain, the climber, the weather.
-  Sky.mc         Garmin's weather conditions -> the seven states Scene can draw.
+  Sky.mc         Garmin's weather conditions -> the eight states Scene draws.
   DayClock.mc    Sunrise/sunset -> how far up the mountain the climber is.
   Palette.mc     Every colour in the face.
   PixelText.mc   Drawing strings with the hand-drawn fonts.
@@ -83,11 +83,12 @@ verdict out of its output rather than its status. Do not simplify that away.
 
 There is no CI. It was tried against `ghcr.io/matco/connectiq-tester`, whose
 `tester.sh` compiles at `-l 3`: the project does not pass strict type checking
--- 387 findings in `source/`, 327 in `tests/`, nearly all missing annotations
-on code that runs correctly -- and running the simulator headless in that
-container hung `monkeydo` indefinitely. `make check` and `make test` are the
-gate; run both before pushing. `make lint` is the way in if the typing work
-ever gets picked up, and CI becomes worth revisiting once it passes.
+-- around 400 findings in `source/` and 300 more in `tests/`, nearly all of
+them missing annotations on code that runs correctly -- and running the
+simulator headless in that container hung `monkeydo` indefinitely. `make check`
+and `make test` are the gate; run both before pushing. `make lint` is the way
+in if the typing work ever gets picked up, and CI becomes worth revisiting
+once it passes.
 
 A gotcha that will waste your afternoon: Python caches bytecode by mtime and
 size, so editing a file back to a previous version within the same second can
@@ -111,7 +112,7 @@ off `:progress` and everything chromatic off `:phase`.
   known position, which is cached in `Storage` so the face still works indoors
   and without a phone. No fix ever, or a device below API 3.3: 07:00-21:00.
 * Before sunrise `:progress` is 0.0 and after sunset 1.0, both `:night`. So the
-  climber waits at the foot overnight and stands on the summit all evening.
+  climber waits at the foot overnight and sits on the summit all evening.
 * Three poses, in order. He walks from `START_X` (0.28) toward the summit;
   past `CLIMB_FROM` (0.45 of the day) the ground steepens and he switches to
   the climbing pose, swinging the axe on alternate beats; past `SUMMIT_FROM`
@@ -208,11 +209,11 @@ face drawn off the ridge array at two fills a column instead. The split is in
 palette is rebuilt only when the sky actually changes — rebuilding it drops the
 mountain bitmap, which is a thousand draw calls inside an animation frame.
 
-`Sky.group()` folds Garmin's 53 `CONDITION_*` values into seven states. It is
-exhaustive as of SDK 9.3.1: every condition is handled except `CLEAR`, `FAIR`,
-`MOSTLY_CLEAR` and `UNKNOWN`, which fall through to `:clear` on purpose, along
-with anything a future firmware adds. Compare against the symbolic constants,
-never their numbers — the names are the documented contract.
+`Sky.group()` folds Garmin's 54 `CONDITION_*` values into eight states. It is
+exhaustive as of SDK 9.3.1: 50 are handled and the other four -- `CLEAR`,
+`FAIR`, `MOSTLY_CLEAR` and `UNKNOWN` -- fall through to `:clear` on purpose,
+along with anything a future firmware adds. Compare against the symbolic
+constants, never their numbers — the names are the documented contract.
 
 | state | sun/moon | what falls | damping |
 | --- | --- | --- | --- |

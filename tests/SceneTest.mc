@@ -1,8 +1,8 @@
 using Toybox.Test;
 
-// The geometry that does not need a Dc: where the climber stands, and which
-// moon is up. Both are invisible when wrong -- there is nothing on the screen
-// to check them against -- which is exactly why they are worth asserting.
+// The geometry that does not need a Dc: where the climber is on the mountain,
+// and which moon is up. Both are invisible when wrong -- there is nothing on
+// the screen to check them against -- which is exactly why they are asserted.
 module SceneTest {
 
     // Scene.cols is 128 until onLayout() sizes it to a real screen, and no
@@ -17,16 +17,27 @@ module SceneTest {
         return true;
     }
 
-    // He tops out beside the flagpole, never on it: the summit pose has its
-    // axe raised to the right, and drawing him centred on the pole puts the
-    // sprite straight through it.
+    // He settles beside the flagpole, never on it, and close enough that he
+    // is on the summit rather than down the flank.
     (:test)
     function theClimberToppsOutBesideTheFlagNotOnIt(logger) {
         var summit = (Scene.SUMMIT_X * Scene.cols).toNumber();
-        var standing = Scene.climberCol(1.0);
-        Test.assertMessage(standing < summit, "the climber stood on the flagpole");
-        Test.assertMessage(summit - standing <= Scene.SUMMIT_STANCE,
+        var seated = Scene.climberCol(1.0);
+        Test.assertMessage(seated < summit, "the climber sat on the flagpole");
+        Test.assertMessage(summit - seated <= Scene.SUMMIT_STANCE,
                            "the climber topped out nowhere near the summit");
+        return true;
+    }
+
+    // A standing pose is placed by its feet, the seated one by his seat, so
+    // the rows below the seat hang past the ridge. Place it like a standing
+    // pose and he is buried in the rock: the always-on path did exactly that
+    // for a while, because it worked the row out for itself.
+    (:test)
+    function theSeatedPoseHangsOverTheEdge(logger) {
+        var over = Art.CLIMBER_SUMMIT_H - 1 - Scene.SUMMIT_SEAT;
+        Test.assertMessage(over > 0, "his boots are not over the edge");
+        Test.assertMessage(Scene.SUMMIT_SEAT > 0, "his seat is off the sprite");
         return true;
     }
 

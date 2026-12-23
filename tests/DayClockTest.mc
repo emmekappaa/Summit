@@ -54,7 +54,7 @@ module DayClockTest {
         return true;
     }
 
-    // The first tenth of the daylight window is dawn, the last eighth dusk.
+    // The first 10% of the daylight window is dawn, the last 12% dusk.
     (:test)
     function earlyMorningIsDawn(logger) {
         Test.assertEqual(at(SUNRISE + 30)[:phase], :dawn);

@@ -11,6 +11,7 @@ import argparse
 
 import artlib
 import gen_art
+import preview
 from preview import Grid
 
 OUTLINE_ONLY = True       # mirrors the Monkey C path
@@ -20,24 +21,33 @@ CLOCK = "10:24"
 JITTER = [(0, 0), (-1, 0), (0, -1), (0, 1)]
 
 
-# Both poses the always-on path can draw. The burn-in numbers are reported for
-# whichever of them lights more, since the face shows one of them all evening.
-POSES = ["climber_climb.txt", "climber_summit.txt"]
+# Both poses the always-on path can draw, each at a progress that selects it.
+# The burn-in numbers are reported for whichever lights more, since the face
+# shows one of them for hours at a time.
+POSES = [("climber_climb.txt", 0.5), ("climber_summit.txt", 1.0)]
 
 
-def lit_cells(size, minute, pose="climber_climb.txt"):
+def lit_cells(size, minute, pose=POSES[0]):
     """-> set of (col, row) cells the always-on path lights this minute."""
     g = Grid(size, size)
     cells = set()
 
     jx, jy = JITTER[minute % len(JITTER)]
 
-    climber = artlib.load(pose)
+    name, progress = pose
+    climber = artlib.load(name)
     cw, ch = artlib.size(climber)
     main = artlib.load_profile("ridge_main.txt")
     summit_x = min(main, key=lambda p: p[1])[0]
-    col = int((0.28 + (summit_x - 0.28 - 0.05) * 0.5) * g.cols)
-    row = g.ridge(main, col) - ch + 1
+
+    # Mirrors Scene.climberCol and Scene.climberRow: seated, he is placed by
+    # his seat rather than by his feet.
+    if progress >= preview.SUMMIT_FROM:
+        col = int(summit_x * g.cols) - preview.SUMMIT_STANCE
+        row = g.ridge(main, col) - preview.SUMMIT_SEAT
+    else:
+        col = int((0.28 + (summit_x - 0.28 - 0.05) * progress) * g.cols)
+        row = g.ridge(main, col) - ch + 1
 
     # The scene is drawn on alternate minutes only. Shifting an outline can
     # still leave a pixel lit where another part of it lands; going dark
@@ -79,7 +89,7 @@ def main():
 
     worst = max(len(c) for c, _ in frames)
     pct = worst * cell_px / area * 100
-    print("screen %dpx, cell %dpx, worst pose %s" % (args.size, g.cell, worst_pose))
+    print("screen %dpx, cell %dpx, worst pose %s" % (args.size, g.cell, worst_pose[0]))
     print("lit pixels: %d of %d = %.2f%%  (limit ~10%%)" % (worst * cell_px, area, pct))
 
     # How many minutes in a row does any single cell stay lit?

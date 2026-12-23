@@ -16,7 +16,7 @@ BIN ?= bin
 MONKEYC = "$(SDK)/bin/monkeyc"
 MONKEYDO = "$(SDK)/bin/monkeydo"
 
-.PHONY: all check test build sim preview snapshot baselines lint sweep key doctor clean
+.PHONY: all check test build sim preview baselines lint sweep key doctor clean
 
 all: check
 
@@ -46,15 +46,21 @@ build:
 sim: build
 	$(MONKEYDO) $(BIN)/$(DEVICE).prg $(DEVICE)
 
-# Strict type checking. 380 findings at the time of writing, nearly all of them
-# missing annotations on code that runs clean: a job worth doing, not a gate.
+# Strict type checking: hundreds of findings, nearly all of them missing
+# annotations on code that runs clean. A job worth doing, not a gate -- and
+# the reason there is no CI, since the usual container compiles at this level.
+# It needs a real output path; -o /dev/null fails on the launcher icon cache.
 lint:
-	$(MONKEYC) -o /dev/null -f monkey.jungle -y $(KEY) -d $(DEVICE) -l 3
+	@mkdir -p $(BIN)
+	$(MONKEYC) -o $(BIN)/lint.prg -f monkey.jungle -y $(KEY) -d $(DEVICE) -l 3
 
+# Every sheet docs/ uses. Copy the ones you want out of preview/ afterwards.
 preview:
 	python3 tools/preview.py
+	python3 tools/preview.py --poses
 	python3 tools/preview.py --weather
 	python3 tools/preview.py --settings
+	python3 tools/preview.py --weather --lite --out preview/lite
 
 # Accept the current rendering as correct. Look at the diff before committing.
 baselines:

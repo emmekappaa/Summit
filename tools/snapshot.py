@@ -3,9 +3,8 @@
 tests/baselines/, and fail on any pixel that moved.
 
 Most Connect IQ projects cannot do this: a snapshot means driving the
-simulator's GUI, so it only runs on a developer's desktop. preview.py is a
-deterministic renderer with no simulator behind it, which makes the whole scene
-diffable in a second on a Linux CI box.
+simulator's GUI. preview.py is a deterministic renderer with no simulator
+behind it, so the whole scene diffs in a second.
 
 What it actually guards is the Python renderer. tools/check_sync.py is the
 other half -- it holds that renderer against the constants in source/ -- and
@@ -25,12 +24,13 @@ from artlib import ROOT
 
 BASELINES = ROOT / "tests" / "baselines"
 
-# One per thing that can change independently: the four times of day, every
-# sky, the settings panels, and the (:lite) rendering of the worst sky.
 SIZE = 260          # smaller than the previews in docs/: this is for diffing
 
 
 def cases():
+    """One per thing that can move independently: the five times of day, all
+    eight skies, the three poses, the two thickest skies as a (:lite) device
+    draws them, and the settings panels."""
     for name, phase, progress, clock, date in preview.SHOTS:
         yield "day-" + name, dict(phase=phase, progress=progress, clock=clock,
                                   date=date)
@@ -96,11 +96,19 @@ def main():
         print("wrote %d baselines to %s" % (written, BASELINES))
         return 0
 
+    # A baseline nobody renders any more is a file that will never be looked
+    # at again and will quietly rot in the repository.
+    expected = {name + ".png" for name, _ in cases()}
+    orphans = sorted(f.name for f in BASELINES.glob("*.png")
+                     if f.name not in expected)
+
     for line in missing:
         print("MISSING", line, "- run with --update to create it")
+    for line in orphans:
+        print("ORPHAN", line, "- no case renders this any more; delete it")
     for line in drift:
         print("DRIFT", line)
-    bad = len(missing) + len(drift)
+    bad = len(missing) + len(drift) + len(orphans)
     print("PASS" if not bad else "FAIL (%d of %d)" % (bad, len(list(cases()))))
     return 1 if bad else 0
 

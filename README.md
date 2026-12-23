@@ -2,7 +2,7 @@
 
 A Garmin watch face: a pixel-art climber on the Matterhorn who climbs as your
 day passes. At sunrise he sets off from the foot of the approach; by sunset he
-is standing on the summit beside the flag.
+is sitting on the summit beside the flag.
 
 ![the day](docs/preview.png)
 
@@ -61,7 +61,7 @@ weather** off.
 | **Live weather** | On by default. Off keeps the sky clear whatever the forecast |
 
 Battery is always shown at the bottom as a row of segments and a percentage,
-and turns red at 15%.
+and turns red at 15% or below.
 
 Time follows your watch's 12- or 24-hour setting, distance and temperature
 follow its units, and the date follows its language — though languages that
@@ -71,7 +71,7 @@ need accents or a non-Latin alphabet get a numeric date instead.
 
 120 Garmin watches, from the fenix 5 to the fenix 9, Venu, Forerunner,
 Instinct 3 AMOLED, MARQ, Vivoactive, Descent, Approach and D2 — round and
-rectangular, 218px to 466px, MIP and AMOLED.
+rectangular, eleven screen sizes from 218px to 466px, AMOLED and MIP.
 
 On an always-on AMOLED display the face switches to a dim outline of the
 mountain and the time, within Garmin's burn-in limits.

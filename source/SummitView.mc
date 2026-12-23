@@ -324,14 +324,16 @@ class SummitView extends Ui.WatchFace {
         var jy = AOD_JITTER[step + 1];
 
         if (minute % 2 == 0) {
+            // The same pose and the same placement the full face would use:
+            // seated, he is positioned by his seat rather than by his feet,
+            // and drawing him like a standing pose buries him in the rock.
             var col = Scene.climberCol(st[:progress]);
-            // The same pose the full face would be showing. Both sprites are
-            // 18x26, so the placement arithmetic does not change.
             var pose = (st[:progress] >= Scene.SUMMIT_FROM)
                        ? Art.CLIMBER_SUMMIT : Art.CLIMBER_CLIMB;
             Scene.drawOutline(dc, pose,
                               col - Art.CLIMBER_CLIMB_W / 2 + jx,
-                              Scene.ridgeAt(col) - Art.CLIMBER_CLIMB_H + 1 + jy,
+                              Scene.climberRow(st[:progress],
+                                               Art.CLIMBER_CLIMB_H) + jy,
                               0x555555);
 
             dc.setColor(0x333333, Gfx.COLOR_TRANSPARENT);
