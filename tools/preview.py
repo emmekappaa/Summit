@@ -504,6 +504,27 @@ SHOTS = [
     ("2210-night", "night", 1.00, "22:10", "TUE 16 DEC"),
 ]
 
+# Palette.COLOURS, the one list the jacket, rope and clock settings all draw
+# from. Checked against Palette.mc by tools/check_sync.py.
+COLOURS = [0xE89A5C, 0xE8E0CC, 0x8FB89A, 0x7FB0C8, 0xE8A0B0, 0xB0A0D8,
+           0xD8C890, 0xFFFFFF, 0xE05A4A, 0x5AC8A0, 0x4A7FD8, 0xF0D040]
+PEACH, CREAM, SAGE, SKY_BLUE, ROSE, LILAC = COLOURS[:6]
+SAND, WHITE, RED, MINT, BLUE, GOLD = COLOURS[6:]
+
+# What the settings do, one panel each: the defaults, then a partner on the
+# rope, then the other two data fields, then a different colour for all three
+# of the jacket, rope and clock.
+SETTINGS_SHOTS = [
+    dict(name="default", progress=0.30, jacket=PEACH, rope=BLUE,
+         clock_colour=PEACH, left="18*", right="7842"),
+    dict(name="partner", progress=0.58, jacket=SKY_BLUE, rope=RED,
+         clock_colour=WHITE, left="72", right="5.9", partner=True),
+    dict(name="fields", progress=0.72, jacket=SAGE, rope=MINT,
+         clock_colour=GOLD, left="12F", right="420C"),
+    dict(name="colours", progress=0.88, jacket=ROSE, rope=LILAC,
+         clock_colour=LILAC, left=None, right="85%"),
+]
+
 
 # The wake window as the watch plays it: one fixed rate throughout, sampled on
 # the frame boundaries the watch itself draws on.
@@ -540,10 +561,30 @@ def main():
                     help="render as the (:lite) devices do, without the shading mask")
     ap.add_argument("--weather", action="store_true",
                     help="render one still and one GIF per weather state")
+    ap.add_argument("--settings", action="store_true",
+                    help="render one panel per settings combination")
     args = ap.parse_args()
 
     outdir = ROOT / "preview" if args.out is None else pathlib.Path(args.out)
     outdir.mkdir(parents=True, exist_ok=True)
+
+    if args.settings:
+        tiles = []
+        for shot in SETTINGS_SHOTS:
+            opts = dict(shot)
+            name = opts.pop("name")
+            img = render(args.size, "day", opts.pop("progress"), "10:24",
+                         "THU 18 DEC", **opts)
+            img.save(outdir / ("settings-%s-%d.png" % (name, args.size)))
+            tiles.append(img)
+        sheet = Image.new("RGBA", (args.size * len(tiles), args.size),
+                          (18, 18, 18, 255))
+        for i, t in enumerate(tiles):
+            sheet.paste(t, (i * args.size, 0))
+        path = outdir / ("settings-contact-%d.png" % args.size)
+        sheet.save(path)
+        print("wrote", path)
+        return
 
     if args.weather:
         tiles = []

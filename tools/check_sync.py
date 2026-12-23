@@ -99,6 +99,9 @@ def main():
         c.eq("Palette.%s" % name, const(PALETTE, name),
              [py["cloud"], py["far"], py["lit"], py["shade"], py["snow"]])
 
+    # The one list the jacket, rope and clock settings all choose from.
+    c.eq("Palette.COLOURS", const(PALETTE, "COLOURS"), preview.COLOURS)
+
     # Weather colours and how hard each sky washes the palette out.
     for name, py in (("OVERCAST", "OVERCAST"), ("RAIN", "RAIN"),
                      ("SNOWFALL", "SNOWFALL"), ("BOLT", "BOLT_COLOUR"),

@@ -35,7 +35,7 @@ monkeyc -o bin/<device>.prg -f monkey.jungle -y <key>.der -d <device>
 monkeydo bin/<device>.prg <device>          # run it in the simulator
 python3 tools/check_sync.py                 # Python mirrors still match source/
 python3 tools/aod_check.py                  # always-on burn-in numbers
-python3 tools/preview.py [--weather] [--lite] [--size N]
+python3 tools/preview.py [--weather] [--settings] [--lite] [--size N]
 ```
 
 Build the device sweep sequentially. Parallel `monkeyc` processes fail
@@ -71,6 +71,12 @@ Everything is on a grid of big pixels sized from the screen width
 (`Scene.BASE_CELLS = 128`, about 3px a cell at 390px). That is why there are no
 per-resolution resource folders and almost no resource memory in use. Positions
 are integer percentages of that grid; `Scene.px/py` turn cells into pixels.
+
+Every image in `docs/` is generated — `preview.py` with no flag for the day
+sheet and the wake GIFs, `--weather` for the sky sheet, `--settings` for the
+settings sheet, `--weather --lite` for the `(:lite)` sheet. Regenerate them
+after any visual change rather than screenshotting the simulator, or they go
+stale without anyone noticing.
 
 Art is packed one rectangle per Number:
 `x | y<<8 | w<<16 | paletteIndex<<24 | (height - 1)<<28`. Rectangles come out
