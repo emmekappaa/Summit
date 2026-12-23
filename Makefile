@@ -16,7 +16,7 @@ BIN ?= bin
 MONKEYC = "$(SDK)/bin/monkeyc"
 MONKEYDO = "$(SDK)/bin/monkeydo"
 
-.PHONY: all check test build sim preview baselines lint sweep key doctor clean
+.PHONY: all check test simulator build sim preview baselines lint sweep key doctor clean
 
 all: check
 
@@ -31,7 +31,11 @@ check:
 
 # Unit tests need the simulator, which is a single GUI process: do not run two
 # of these at once, they collide and report each other's results.
-test:
+#
+# When it is not already running, monkeydo fails with "Unable to connect to
+# simulator", which reads like a broken test rather than a missing window, so
+# it is started here instead.
+test: simulator
 	@mkdir -p $(BIN)
 	$(MONKEYC) -o $(BIN)/$(DEVICE)-test.prg -f monkey.jungle -y $(KEY) -d $(DEVICE) -t
 	@# monkeydo exits 1 even when every test passes, so the verdict is read out
@@ -40,10 +44,14 @@ test:
 	@grep -q '^PASSED' $(BIN)/test.log \
 		|| { echo "unit tests did not pass -- see $(BIN)/test.log"; exit 1; }
 
+simulator:
+	@pgrep -f "MacOS/simulator" >/dev/null \
+		|| { echo "starting the simulator"; open -a "$(SDK)/bin/ConnectIQ.app"; sleep 12; }
+
 build:
 	$(MONKEYC) -o $(BIN)/$(DEVICE).prg -f monkey.jungle -y $(KEY) -d $(DEVICE)
 
-sim: build
+sim: simulator build
 	$(MONKEYDO) $(BIN)/$(DEVICE).prg $(DEVICE)
 
 # Strict type checking: hundreds of findings, nearly all of them missing
