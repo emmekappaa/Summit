@@ -72,4 +72,12 @@ rectangular, 218px to 466px, MIP and AMOLED.
 On an always-on AMOLED display the face switches to a dim outline of the
 mountain and the time, within Garmin's burn-in limits.
 
+## How?
+
+Every sprite in `art/` is a plain text file — one character per pixel, a
+letter per colour — so the climber, the flag, the clouds and the fonts are all
+literally drawn by hand in a text editor. A script packs them into code, and
+the watch repaints them onto a grid sized from your screen. Nothing is a
+bitmap, which is why it stays sharp on every watch and takes almost no memory.
+
 Contributing or working on the code? See [AGENTS.md](AGENTS.md).
