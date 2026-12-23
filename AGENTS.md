@@ -127,11 +127,10 @@ Everything is on a grid of big pixels sized from the screen width
 per-resolution resource folders and almost no resource memory in use. Positions
 are integer percentages of that grid; `Scene.px/py` turn cells into pixels.
 
-Every image in `docs/` is generated — `preview.py` with no flag for the day
-sheet and the wake GIFs, `--weather` for the sky sheet, `--settings` for the
-settings sheet, `--weather --lite` for the `(:lite)` sheet. Regenerate them
-after any visual change rather than screenshotting the simulator, or they go
-stale without anyone noticing.
+Every image in `docs/` is generated, none is a screenshot: `preview.py` with
+no flag for the day sheet and the wake GIFs, then `--poses`, `--weather`,
+`--settings`, and `--weather --lite` for the rest. Regenerate them after any
+visual change, or they go stale without anyone noticing.
 
 Art is packed one rectangle per Number:
 `x | y<<8 | w<<16 | paletteIndex<<24 | (height - 1)<<28`. Rectangles come out

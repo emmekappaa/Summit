@@ -554,6 +554,17 @@ def animate(size, phase, progress, clock, date, sky="clear", detail=True):
             for t in AWAKE_MS[::GIF_EVERY]]
 
 
+# The three poses, each at a progress that selects it: the approach, the face,
+# and the summit.
+# The summit shot sits just inside dusk rather than at 1.0: past sunset the
+# phase is :night, and this is about showing the pose, not the dark.
+POSE_SHOTS = [
+    ("walk", 0.18, "09:10"),
+    ("climb", 0.62, "15:20"),
+    ("summit", 0.99, "20:40"),
+]
+
+
 # One per state the forecast can put the scene in.
 WEATHER_SHOTS = [
     ("clear", "day", 0.55), ("cloudy", "day", 0.55), ("overcast", "day", 0.55),
@@ -572,10 +583,28 @@ def main():
                     help="render one still and one GIF per weather state")
     ap.add_argument("--settings", action="store_true",
                     help="render one panel per settings combination")
+    ap.add_argument("--poses", action="store_true",
+                    help="render one panel per climber pose")
     args = ap.parse_args()
 
     outdir = ROOT / "preview" if args.out is None else pathlib.Path(args.out)
     outdir.mkdir(parents=True, exist_ok=True)
+
+    if args.poses:
+        tiles = []
+        for name, progress, clock in POSE_SHOTS:
+            phase = "dusk" if progress > 0.88 else "day"
+            img = render(args.size, phase, progress, clock, "TUE 16 DEC")
+            img.save(outdir / ("pose-%s-%d.png" % (name, args.size)))
+            tiles.append(img)
+        sheet = Image.new("RGBA", (args.size * len(tiles), args.size),
+                          (18, 18, 18, 255))
+        for i, t in enumerate(tiles):
+            sheet.paste(t, (i * args.size, 0))
+        path = outdir / ("pose-contact-%d.png" % args.size)
+        sheet.save(path)
+        print("wrote", path)
+        return
 
     if args.settings:
         tiles = []

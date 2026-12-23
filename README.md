@@ -12,6 +12,8 @@ day the ground steepens and he puts the axe to work; in the last of the
 daylight he tops out, and spends the evening standing on the summit with the
 axe raised.
 
+![the three poses](docs/poses.png)
+
 The sky, the rock and the snow recolour through dawn, day, dusk and night. The
 sun rises and sets behind the ridge, the moon takes the right shape for the
 date, and the stars come out on a clear night.
