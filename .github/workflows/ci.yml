@@ -22,6 +22,7 @@ jobs:
   # Seconds on a plain runner, and it catches most of what breaks.
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,6 +43,9 @@ jobs:
   monkeyc:
     runs-on: ubuntu-latest
     container: ghcr.io/matco/connectiq-tester:latest
+    # A hung job otherwise sits there for six hours. Pulling the image and
+    # running the suite is a couple of minutes.
+    timeout-minutes: 20
     # The container runs steps under `sh -e` by default; these need bash, and
     # the image has it -- its own tester.sh is a bash script.
     defaults:
@@ -61,20 +65,36 @@ jobs:
       # `make lint`). Rather than run CI at a standard the code does not meet,
       # the same steps are repeated here at the level the project does build
       # at, so CI and `make test` agree.
-      #
-      # monkeydo exits 1 even when every test passes, so the verdict comes
-      # from the last line of its output. The image's own script carries the
-      # same workaround and the same warning.
       - name: Unit tests
+        timeout-minutes: 10
         run: |
+          # -x so a hang says which command it hung on. A cancelled step's log
+          # is truncated, so a silent hang otherwise leaves nothing to read.
+          set -x
           mkdir -p bin
           monkeyc -f monkey.jungle -d fenix7 -o bin/test.prg -y /tmp/k.der -t
+          ls -l bin/test.prg
+
           export DISPLAY=:1
-          Xvfb "$DISPLAY" -screen 0 1280x1024x24 &
-          simulator > /dev/null 2>&1 &
+          Xvfb "$DISPLAY" -screen 0 1280x1024x24 >/dev/null 2>&1 &
+          xvfb=$!
+          simulator >/dev/null 2>&1 &
+          sim=$!
+          # Both are redirected away from the step's output and killed at the
+          # end: a background process still holding that pipe open keeps the
+          # step running long after the script has finished, and the step then
+          # hangs rather than fails. tester.sh gets away with a bare `Xvfb ... &`
+          # because it traps EXIT and kills its jobs.
+          trap 'kill $sim $xvfb 2>/dev/null || true' EXIT
           sleep 5
-          monkeydo bin/test.prg fenix7 -t > /tmp/result.txt || true
+
+          # monkeydo exits 1 even when every test passes, so the verdict comes
+          # from the last line of its output. Under timeout, because it waits
+          # on a simulator that may never answer.
+          timeout 300 monkeydo bin/test.prg fenix7 -t > /tmp/result.txt 2>&1 || true
+          set +x
           cat /tmp/result.txt
+
           case "$(tail -1 /tmp/result.txt)" in
             PASSED*) echo "tests passed" ;;
             *) echo "tests did not pass"; exit 1 ;;
