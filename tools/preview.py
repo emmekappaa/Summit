@@ -19,6 +19,8 @@ BAND_TOP = 0.44           # the scene owns everything below this
 # SUMMIT_X is read from the traced profile, not guessed.
 START_X = 0.28            # where the climber starts at sunrise
 CLIMB_FROM = 0.45         # past this the slope is steep: axe out, arm up
+SUMMIT_FROM = 0.97           # past this he has topped out and stands on it
+SUMMIT_STANCE = 7            # cells left of the summit he plants his feet
 ROPE_SPAN = 18            # cells between the two climbers
 GROUND = 0.885            # valley floor: the dark strip the data sits on
 
@@ -425,14 +427,21 @@ def render(size, phase, progress, clock="10:24", date="TUE 16 DEC",
     # stride. Frame zero is the resting pose.
     beat = (elapsed // BEAT_MS) % 2
     climbing = progress >= CLIMB_FROM
-    if climbing:
+    topped = progress >= SUMMIT_FROM
+    if topped:
+        # Topped out: the pose holds, so no beat.
+        climber = artlib.load("climber_summit.txt")
+    elif climbing:
         climber = artlib.load("climber_swing.txt" if beat else "climber_climb.txt")
     else:
         climber = artlib.load("climber_walk.txt")
     lift = 0 if climbing else beat
     cw, ch = artlib.size(climber)
-    fx = START_X + (summit_x - START_X - 0.05) * progress
-    col = int(fx * g.cols)
+    if topped:
+        col = summit_col - SUMMIT_STANCE
+    else:
+        fx = START_X + (summit_x - START_X - 0.05) * progress
+        col = int(fx * g.cols)
 
     # On the steep ground he is on a rope, and a rope has two ends: the second
     # on the partner below, in a darker shade of the same jacket.

@@ -19,11 +19,14 @@ module DayClock {
 
     function state() {
         var now = System.getClockTime();
-        var nowMin = now.hour * 60 + now.min;
-
         var window = daylight();
-        var sunrise = window[0];
-        var sunset = window[1];
+        return resolve(now.hour * 60 + now.min, window[0], window[1]);
+    }
+
+    // The whole day-to-mountain mapping, with no clock and no GPS inside it:
+    // minutes past midnight in, position and phase out. Pure on purpose, so
+    // tests/DayClockTest.mc can walk it across its boundaries.
+    function resolve(nowMin, sunrise, sunset) {
         if (sunset <= sunrise) {
             sunrise = FALLBACK_SUNRISE;
             sunset = FALLBACK_SUNSET;

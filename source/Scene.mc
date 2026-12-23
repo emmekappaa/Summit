@@ -14,6 +14,16 @@ module Scene {
     const SUMMIT_X = 0.5235;
     const ROPE_SPAN = 18;
 
+    // The last of the daylight: he tops out and stands on the summit with the
+    // axe up, and stays there through the evening. Until this point he is
+    // still on the face, so the climbing pose is untouched.
+    const SUMMIT_FROM = 0.97;
+
+    // Cells left of the summit he plants his feet. The raised axe is on the
+    // right of the sprite, so standing this far over puts it beside the flag
+    // rather than through it.
+    const SUMMIT_STANCE = 7;
+
     // Seconds from the Garmin epoch to a known new moon, and the length of a
     // synodic month. Enough to name the phase without any API or permission.
     const NEW_MOON = 316116840;
@@ -123,7 +133,13 @@ module Scene {
         dc.fillRectangle(px(c), py(r), w * cell, h * cell);
     }
 
+    // Derived from `cols` rather than read out of `summitCol`, which is only
+    // filled in at layout: this way the position of the climber is a function
+    // of the day and the screen width and nothing else.
     function climberCol(progress) {
+        if (progress >= SUMMIT_FROM) {
+            return (SUMMIT_X * cols).toNumber() - SUMMIT_STANCE;
+        }
         return ((START_X + (SUMMIT_X - START_X - 0.05) * progress) * cols).toNumber();
     }
 
@@ -308,7 +324,14 @@ module Scene {
     // 0 new, 2 first quarter, 4 full, 6 last quarter. Waxing is lit on the
     // right, so anything past full is the same shape mirrored.
     function moonEighth() {
-        var age = Time.now().value() - NEW_MOON;
+        return eighthOf(Time.now().value());
+    }
+
+    // Split out from the clock so tests/SceneTest.mc can ask for a phase at a
+    // date of its choosing. A wrong moon is invisible on the wrist: there is
+    // nothing on screen to compare it against.
+    function eighthOf(epochSeconds) {
+        var age = epochSeconds - NEW_MOON;
         age = age % SYNODIC;
         if (age < 0) { age += SYNODIC; }
         return ((age * 8 + SYNODIC / 2) / SYNODIC) % 8;
@@ -555,7 +578,14 @@ module Scene {
         var w = Art.CLIMBER_WALK_W;
         var h = Art.CLIMBER_WALK_H;
         var lift = climbing ? 0 : beat;
-        if (climbing) {
+        if (progress >= SUMMIT_FROM) {
+            // Topped out. He has stopped moving, so there is no beat here:
+            // the pose holds for the rest of the evening.
+            runs = Art.CLIMBER_SUMMIT;
+            w = Art.CLIMBER_SUMMIT_W;
+            h = Art.CLIMBER_SUMMIT_H;
+            lift = 0;
+        } else if (climbing) {
             runs = beat == 1 ? Art.CLIMBER_SWING : Art.CLIMBER_CLIMB;
             w = Art.CLIMBER_CLIMB_W;
             h = Art.CLIMBER_CLIMB_H;

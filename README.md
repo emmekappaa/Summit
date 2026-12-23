@@ -8,7 +8,9 @@ is standing on the summit beside the flag.
 
 Sunrise and sunset come from your watch's own position, so the climb tracks
 the real daylight where you are, whatever the season. Past the middle of the
-day the ground steepens — he puts the axe to work and climbs.
+day the ground steepens and he puts the axe to work; in the last of the
+daylight he tops out, and spends the evening standing on the summit with the
+axe raised.
 
 The sky, the rock and the snow recolour through dawn, day, dusk and night. The
 sun rises and sets behind the ridge, the moon takes the right shape for the
