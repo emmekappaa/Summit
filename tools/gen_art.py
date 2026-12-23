@@ -3,6 +3,8 @@
 
 Run after editing anything in art/:  python3 tools/gen_art.py
 """
+import re
+
 import artlib
 from artlib import ROOT
 
@@ -128,18 +130,51 @@ def mask(const, filename):
         const, size[0], const, size[1])
 
 
+def palette(name):
+    """A colour constant out of source/Palette.mc, so the icon cannot drift
+    from the face the way it did when these were written out by hand."""
+    text = (ROOT / "source" / "Palette.mc").read_text()
+    m = re.search(r"const\s+%s\s*=\s*(.+?);" % name, text, re.S)
+    body = m.group(1).strip()
+    if body.startswith("["):
+        return [int(v, 16) for v in re.findall(r"0x[0-9A-Fa-f]+", body)]
+    return int(body, 16)
+
+
+def rgba(c):
+    return ((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255)
+
+
 def icon():
+    """The face in miniature: the same ridge, the same palette, snow on top."""
     from PIL import Image, ImageDraw
+
+    sky = palette("SKY")
+    day = palette("DAY")
+    far, lit, snow = day[1], day[2], day[4]
 
     size = 40
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.ellipse([0, 0, size - 1, size - 1], fill=(11, 26, 36, 255))
+    d.ellipse([0, 0, size - 1, size - 1], fill=rgba(sky))
+
     pts = artlib.load_profile("ridge_main.txt")
+    far_pts = artlib.load_profile("ridge_far.txt")
+    rows = [6 + artlib.profile_at(pts, x / size) * (size - 10) for x in range(size)]
+    summit = min(rows)
+
+    # The far range behind, then the peak, then snow down from the summit --
+    # the same three layers the watch face paints, minus the shading mask.
     for x in range(size):
-        y = 6 + artlib.profile_at(pts, x / size) * (size - 8)
-        d.rectangle([x, y, x, size], fill=(86, 128, 124, 255))
-        d.rectangle([x, y, x, y + 1], fill=(220, 232, 228, 255))
+        fy = 10 + artlib.profile_at(far_pts, x / size) * (size - 14)
+        d.rectangle([x, fy, x, size], fill=rgba(far))
+    for x in range(size):
+        y = rows[x]
+        d.rectangle([x, y, x, size], fill=rgba(lit))
+        depth = max(1, int((summit + 13 - y) * 0.75))
+        if y < summit + 13:
+            d.rectangle([x, y, x, y + depth], fill=rgba(snow))
+
     out = ROOT / "resources" / "drawables" / "launcher_icon.png"
     img.save(out)
     return out

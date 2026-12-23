@@ -105,6 +105,22 @@ def main():
     # The one list the jacket, rope and clock settings all choose from.
     c.eq("Palette.COLOURS", const(PALETTE, "COLOURS"), preview.COLOURS)
 
+    # The launcher icon is painted from the palette by gen_art.py, but it is a
+    # committed PNG: change the palette without rerunning that and the icon is
+    # quietly the old mountain. It was, for a while -- a teal peak against a
+    # blue sky, from two palettes ago.
+    from PIL import Image
+    icon = Image.open(ROOT / "resources" / "drawables" / "launcher_icon.png")
+    day = const(PALETTE, "DAY")
+    allowed = {const(PALETTE, "SKY"), day[1], day[2], day[4]}
+    used = {(r << 16) | (g << 8) | b
+            for _, (r, g, b, a) in icon.convert("RGBA").getcolors(4096) if a}
+    stale = used - allowed
+    if stale:
+        c.bad.append("launcher_icon.png uses %s, which is not in the current "
+                     "palette -- rerun tools/gen_art.py"
+                     % ", ".join("0x%06X" % v for v in sorted(stale)))
+
     # Weather colours and how hard each sky washes the palette out.
     for name, py in (("OVERCAST", "OVERCAST"), ("RAIN", "RAIN"),
                      ("SNOWFALL", "SNOWFALL"), ("BOLT", "BOLT_COLOUR"),
