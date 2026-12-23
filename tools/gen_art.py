@@ -141,39 +141,58 @@ def palette(name):
     return int(body, 16)
 
 
-def rgba(c):
-    return ((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255)
+def shade(c, f):
+    ch = [min(255, int(((c >> s) & 0xFF) * f)) for s in (16, 8, 0)]
+    return (ch[0] << 16) | (ch[1] << 8) | ch[2]
+
+
+def sprite_palette():
+    """The climber in the default colours, which is what the icon wears.
+    Mirrors Palette.sprite(); check_sync.py holds the icon against it."""
+    colours = palette("COLOURS")
+    pal = list(artlib.PALETTE)
+    pal[2] = colours[0]              # jacket, the default of twelve
+    pal[3] = shade(colours[0], 0.55)
+    pal[12] = colours[10]            # rope
+    pal[13] = shade(colours[10], 1.5)
+    return pal
+
+
+# Of the 120 supported devices the launcher icon runs from 30px to 70px and no
+# single file is right for all of them. 56 is the middle of that range and an
+# exact fit for the vivoactive 5, and it takes the climber at a whole 2x, which
+# matters more than the size: pixel art drawn at a fractional scale is mush.
+ICON_SIZE = 56
+ICON_SCALE = 2
+ICON_POSE = "climber_swing.txt"
 
 
 def icon():
-    """The face in miniature: the same ridge, the same palette, snow on top."""
+    """The climber with his axe up, on the black the watch face uses."""
     from PIL import Image, ImageDraw
 
-    sky = palette("SKY")
-    day = palette("DAY")
-    far, lit, snow = day[1], day[2], day[4]
+    pal = sprite_palette()
+    runs = artlib.runs(artlib.load(ICON_POSE))
+    left = min(x for x, y, w, ci in runs)
+    right = max(x + w for x, y, w, ci in runs)
+    top = min(y for x, y, w, ci in runs)
+    bottom = max(y for x, y, w, ci in runs) + 1
 
-    size = 40
-    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    def rgba(c):
+        return ((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF, 255)
+
+    img = Image.new("RGBA", (ICON_SIZE, ICON_SIZE), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.ellipse([0, 0, size - 1, size - 1], fill=rgba(sky))
+    d.ellipse([0, 0, ICON_SIZE - 1, ICON_SIZE - 1], fill=rgba(palette("SKY")))
 
-    pts = artlib.load_profile("ridge_main.txt")
-    far_pts = artlib.load_profile("ridge_far.txt")
-    rows = [6 + artlib.profile_at(pts, x / size) * (size - 10) for x in range(size)]
-    summit = min(rows)
-
-    # The far range behind, then the peak, then snow down from the summit --
-    # the same three layers the watch face paints, minus the shading mask.
-    for x in range(size):
-        fy = 10 + artlib.profile_at(far_pts, x / size) * (size - 14)
-        d.rectangle([x, fy, x, size], fill=rgba(far))
-    for x in range(size):
-        y = rows[x]
-        d.rectangle([x, y, x, size], fill=rgba(lit))
-        depth = max(1, int((summit + 13 - y) * 0.75))
-        if y < summit + 13:
-            d.rectangle([x, y, x, y + depth], fill=rgba(snow))
+    # Centred on what is actually drawn, not on the sprite's bounds: the poses
+    # carry empty rows and columns and would sit off to one side.
+    ox = (ICON_SIZE - (right - left) * ICON_SCALE) // 2 - left * ICON_SCALE
+    oy = (ICON_SIZE - (bottom - top) * ICON_SCALE) // 2 - top * ICON_SCALE
+    for x, y, w, ci in runs:
+        d.rectangle([ox + x * ICON_SCALE, oy + y * ICON_SCALE,
+                     ox + (x + w) * ICON_SCALE - 1,
+                     oy + (y + 1) * ICON_SCALE - 1], fill=rgba(pal[ci]))
 
     out = ROOT / "resources" / "drawables" / "launcher_icon.png"
     img.save(out)
